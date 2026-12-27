@@ -127,6 +127,7 @@ test('sans fait daté, sourcé et question, aucun premier message n\'est propos�
 test('approches : partent du fait vérifié, calcul du 1 % exact, opposition seulement par mail', () => {
   const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0], d = { ...M.vide(), angle: analyse('maintenant', { date: new Date().toISOString().slice(0, 10), faits: [{ texte: 'x', source: 'https://x.fr', date: new Date().toISOString().slice(0, 10) }] }) };
   assert.ok(!K.approchesDe(d).some(x => x[0] === 'un_pourcent')); d.angle.ca = { meur: 2500, annee: 2025 }; assert.ok(K.approchesDe(d).some(x => x[0] === 'un_pourcent'));
+  assert.ok(!K.approchesDe(d, { practice: 'private-equity' }).some(x => ['question_lettre', 'un_pourcent'].includes(x[0])));
   const t = k => K.texteApproche(k, s, e, c, d).corps; assert.match(t('un_pourcent'), /2,5 milliards d'euros en 2025/); assert.match(t('un_pourcent'), /environ 25 millions/);
   for (const k of Object.keys(K.APPROCHES)) { assert.ok(!/undefined|null|\{\w+\}/.test(t(k)), k + t(k)); assert.equal(t(k).includes('répondez « stop »'), K.APPROCHES[k].canal === 'email', k); }
 });

@@ -50,7 +50,8 @@
     courrier: { nom: 'Lettre papier', canal: 'courrier', texte: (ent, c, d) => ({ objet: '', corps: `À l'attention de {prenom} {nom}, {poste}\n{entreprise}${ent.siege ? ', ' + ent.siege : ''}\n\nBonjour {prenom},\n\n${paragraphes(d).join('\n\n')}\n\n{signature}\n\nVos coordonnées professionnelles proviennent de sources publiques. Pour ne plus recevoir de courrier de ma part, un mot au numéro ou à l'adresse ci-dessus suffit.` }) },
   };
   // Une approche s'appuie toujours sur un fait vérifié : sans analyse de Claude, il n'y a que le mail composé.
-  const approchesDe = d => Object.entries(APPROCHES).filter(([k, a]) => k === 'mail' || (M.preuve(d) && (!a.si || a.si(d)))).map(([k, a]) => [k, a.nom]);
+  // Un fonds parle de ses participations, pas de ses propres prix : deux approches n'ont pas de sens pour lui.
+  const approchesDe = (d, ent) => Object.entries(APPROCHES).filter(([k, a]) => k === 'mail' || (M.preuve(d) && (!a.si || a.si(d)) && !(ent && ent.practice === 'private-equity' && ['question_lettre', 'un_pourcent'].includes(k)))).map(([k, a]) => [k, a.nom]);
   function texteApproche(k, etat, ent, c, d) {
     const a = APPROCHES[k]; if (!a || !a.texte) return M.message(etat, ent, c, { ...d, brouillon: null }, 'premier');
     return M.remplir(a.texte(ent, c, d), etat, ent, c, null, a.canal === 'email');
