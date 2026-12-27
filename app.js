@@ -99,11 +99,11 @@
   const suite = l => l.length > S.max ? `<p class="rang filtres"><button data-a="plus">Afficher plus (${l.length - S.max})</button></p>` : '';
   function vueEntreprises() {
     const l = etat.entreprises.filter(e => (!S.practice || e.practice === S.practice) && (!S.prio || (e.priorite || 2) === +S.prio) && (cherche(e.nom, e.secteur) || e.contacts.some(c => cherche(c.prenom, c.nom, c.poste)))).sort((a, b) => (a.priorite || 2) - (b.priorite || 2) || a.nom.localeCompare(b.nom, 'fr'));
-    return deux(`<h1>${l.length} entreprises</h1>${filtres(false)}` + l.slice(0, S.max).map(e => { const n = e.contacts.filter(c => suivi(c.id) && M.actifs(suivi(c.id)).length).length; return ligne(e.id, e.nom, 'P' + (e.priorite || 2), `${nomPractice(e.practice)}${e.secteur ? ', ' + e.secteur : ''}`, `${n}/${e.contacts.length} suivis`); }).join('') + suite(l), panneau() || '<p class="doux">Choisissez une entreprise.</p>');
+    return deux(`<h1>${l.length} entreprise${l.length > 1 ? "s" : ""}</h1>${filtres(false)}` + l.slice(0, S.max).map(e => { const n = e.contacts.filter(c => suivi(c.id) && M.actifs(suivi(c.id)).length).length; return ligne(e.id, e.nom, 'P' + (e.priorite || 2), `${nomPractice(e.practice)}${e.secteur ? ', ' + e.secteur : ''}`, `${n}/${e.contacts.length} suivis`); }).join('') + suite(l), panneau() || '<p class="doux">Choisissez une entreprise.</p>');
   }
   function vueSuivi() {
     const l = Object.entries(etat.suivi).filter(([id, d]) => { const x = parId.get(id); return x && x.c && M.actifs(d).length && (!S.practice || x.ent.practice === S.practice) && (!S.statut || d.statut === S.statut) && cherche(x.c.prenom, x.c.nom, x.c.poste, x.ent.nom); }).sort((a, b) => (b[1].maj || 0) - (a[1].maj || 0));
-    return deux(`<h1>${l.length} contacts suivis</h1>${filtres(true)}` + l.slice(0, S.max).map(([id, d]) => { const x = parId.get(id); return ligne(id, `${x.c.prenom} ${x.c.nom}`, M.STATUTS[d.statut], x.ent.nom, d.prochaine ? 'suite ' + court(d.prochaine) : ''); }).join('') + suite(l), panneau() || '<p class="doux">Les contacts apparaissent ici dès le premier message noté.</p>');
+    return deux(`<h1>${l.length} contact${l.length > 1 ? "s suivis" : " suivi"}</h1>${filtres(true)}` + l.slice(0, S.max).map(([id, d]) => { const x = parId.get(id); return ligne(id, `${x.c.prenom} ${x.c.nom}`, M.STATUTS[d.statut], x.ent.nom, d.prochaine ? 'suite ' + court(d.prochaine) : ''); }).join('') + suite(l), panneau() || '<p class="doux">Les contacts apparaissent ici dès le premier message noté.</p>');
   }
 
   function panEntreprise(e) {
