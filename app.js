@@ -87,7 +87,7 @@
     let h = `<h1>${p.actions.length ? p.actions.length + (p.actions.length > 1 ? ' actions' : ' action') + ' aujourd\'hui' : 'Rien à faire aujourd\'hui'}</h1><p class="doux">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${p.ouvre ? '' : ', jour non ouvré : pas de nouveau contact'}${p.dejaNouveaux ? `, ${p.dejaNouveaux} premier(s) contact(s) déjà fait(s)` : ''}</p>`;
     h += p.alertes.map(a => `<div class="alerte">${esc(a.texte)} <button class="lien" data-a="choisir" data-id="${esc(a.ent.id)}">Voir</button></div>`).join('');
     if (!p.actions.length && !etat.entreprises.some(e => e.contacts.length)) h += '<p>Aucun contact n\'est encore chargé. Ajoutez-en depuis une fiche entreprise.</p>';
-    for (const t in g) { const l = p.actions.filter(a => a.type === t); if (l.length) h += `<h2>${g[t]}</h2>` + l.map(a => ligne(a.c.id, `${a.c.prenom} ${a.c.nom}`, a.retard > 0 ? 'retard ' + a.retard + ' j' : '', `${a.c.poste || ''}, ${a.ent.nom}`, (suivi(a.c.id) || {}).gmail ? 'brouillon prêt' : '')).join(''); }
+    for (const t in g) { const l = p.actions.filter(a => a.type === t); if (l.length) h += `<h2>${g[t]}</h2>` + l.map(a => ligne(a.c.id, `${a.c.prenom} ${a.c.nom}`, a.retard > 0 ? 'retard ' + a.retard + ' j' : '', `${a.c.poste || ''}, ${a.ent.nom}`, (suivi(a.c.id) || {}).gmail ? 'brouillon Gmail' : (suivi(a.c.id) || {}).brouillon ? 'texte prêt' : '')).join(''); }
     return deux(h, panneau());
   }
   function filtres(statuts) {
