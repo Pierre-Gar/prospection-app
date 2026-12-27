@@ -12,7 +12,9 @@
     async verifier() {
       const d = await this.appel('');
       if (!d.private) throw new Error('Ce dépôt est public : l\'outil refuse de l\'utiliser, car il contient des coordonnées.');
-      if (d.permissions && !d.permissions.push) throw new Error('Ce jeton ne peut pas écrire dans le dépôt.');
+      if (d.permissions && !d.permissions.push) throw new Error('Ce compte ne peut pas écrire dans le dépôt.');
+      // Un jeton en lecture seule passerait le contrôle précédent : on dépose un fragment sans effet pour en être sûr.
+      try { await this.appel('/git/blobs', { method: 'POST', body: JSON.stringify({ content: 'test', encoding: 'utf-8' }) }); } catch (e) { if (e.code === 403 || e.code === 404) throw new Error('Ce jeton peut lire mais pas écrire. Dans GitHub, passez « Contents » sur « Read and write ».'); throw e; }
     }
     async dossier(nom) { try { return await this.appel('/contents/' + nom); } catch (e) { if (e.code === 404) return []; throw e; } }
     async blob(sha) {
@@ -33,9 +35,10 @@
       return { practices, entreprises: Object.values(lus).flat(), ...await this.chargerSuivi() };
     }
     async chargerSuivi() {
-      const fs = (await this.dossier('suivi')).filter(f => f.name.endsWith('.json')), suivi = {}; let config = {}, ajouts = {};
-      await Promise.all(fs.map(async f => { const d = await this.blob(f.sha); if (f.name === 'config.json') config = d; else if (f.name === 'ajouts.json') ajouts = d; else Object.assign(suivi, d); }));
-      return { suivi, config, ajouts };
+      const fs = [...await this.dossier('suivi'), ...await this.dossier('veille')].filter(f => f.name.endsWith('.json')), r = { suivi: {}, config: {}, ajouts: {}, sources: {}, comptes: {}, veille: {}, etatVeille: {} };
+      const cle = { 'config.json': 'config', 'ajouts.json': 'ajouts', 'sources.json': 'sources', 'comptes.json': 'comptes', 'signaux.json': 'veille', 'etat.json': 'etatVeille' };
+      await Promise.all(fs.map(async f => { if (f.name === 'demande.json') return; const d = await this.blob(f.sha); if (cle[f.name]) r[cle[f.name]] = d; else Object.assign(r.suivi, d); }));
+      return r;
     }
     // Chaque modification est mise en file, puis fusionnée avec la dernière version du dépôt.
     enregistrer(chemin, cle, valeur) {
@@ -61,7 +64,7 @@
     async ecrireFichier(chemin, lot) {
       for (let essai = 0; ; essai++) {
         const { sha, donnees } = await this.lire(chemin), d = donnees || {};
-        for (const [k, v] of lot) d[k] = /^suivi\/(config|ajouts)\.json$/.test(chemin) ? v : M.fusionner(v, d[k], this.config || M.CONFIG);
+        for (const [k, v] of lot) d[k] = /^suivi\/(config|ajouts|sources|comptes)\.json$|^veille\//.test(chemin) ? v : M.fusionner(v, d[k], this.config || M.CONFIG);
         try {
           await this.appel('/contents/' + chemin, { method: 'PUT', body: JSON.stringify({ message: 'Suivi : ' + lot.size + ' mise(s) à jour', content: b64(JSON.stringify(d, null, 1)), ...(sha ? { sha } : {}) }) });
           return;

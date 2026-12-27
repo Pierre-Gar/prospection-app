@@ -9,7 +9,7 @@
     absent: 'Absent du bureau', non: 'Non', stop: 'Ne plus me contacter',
   };
   const CONFIG = {
-    nom: '', fonction: '', telephone: '', email: '', agenda: '', cabinet: '',
+    frequence_veille: 'jour', feu_vert: true, nom: '', fonction: '', telephone: '', email: '', agenda: '', cabinet: '',
     messagerie: 'gmail', nouveaux_par_jour: 10, max_par_entreprise: 2,
     // delai = jours ouvrés après l'étape précédente
     sequence: [
@@ -116,7 +116,8 @@
     if (!a) return b; if (!b) return a;
     const recent = (a.maj || 0) >= (b.maj || 0) ? a : b, autre = recent === a ? b : a, m = new Map();
     for (const e of [...(autre.evenements || []), ...(recent.evenements || [])]) m.set(e.id, e);
-    return recalculer(Object.assign({}, recent, { evenements: [...m.values()], annules: [...new Set([...(a.annules || []), ...(b.annules || [])])] }), cfg);
+    const angle = [a.angle, b.angle].filter(Boolean).sort((x, y) => (y.ts || 0) - (x.ts || 0))[0];
+    return recalculer(Object.assign({}, recent, angle ? { angle } : {}, { evenements: [...m.values()], annules: [...new Set([...(a.annules || []), ...(b.annules || [])])] }), cfg);
   }
 
   // --- Messages ---
@@ -126,18 +127,114 @@
   function message(etat, ent, c, doc, nomModele) {
     const cfg = etat.config, mission = (ent.missions || [])[0];
     let m = cfg.modeles[nomModele] || CONFIG.modeles[nomModele];
-    if (nomModele === 'premier' && ent.mail_type && ent.mail_type.corps) m = ent.mail_type;
+    if (nomModele === 'premier') m = ecritParClaude(doc) || composer(etat, ent, c);
     const envois = actifs(doc).filter(e => e.type === 'envoi' && e.objet), prec = envois.length ? envois[0].objet.replace(/^(re\s*:\s*)+/i, '') : ent.nom;
-    const titre = mission ? mission.titre : 'vos enjeux de prix et de croissance';
+    return remplir(m, etat, ent, c, prec, nomModele === 'premier');
+  }
+  const ecritParClaude = doc => doc && doc.angle && doc.angle.corps ? { objet: doc.angle.objet, corps: doc.angle.corps } : null;
+  function remplir(m, etat, ent, c, prec, premier) {
+    const cfg = etat.config, mission = (ent.missions || [])[0];
+    const titre = mission ? mission.titre.charAt(0).toLowerCase() + mission.titre.slice(1) : 'vos enjeux de prix et de croissance';
     const v = {
       prenom: c.prenom, nom: c.nom, civilite: c.civilite || '', poste: c.poste || '', entreprise: ent.nom, cabinet: cfg.cabinet,
-      mission: titre, signature: signature(cfg), nom_expediteur: cfg.nom, objet_precedent: prec,
+      mission: titre, signature: signature(cfg), nom_expediteur: cfg.nom, objet_precedent: prec || ent.nom,
       invitation: cfg.agenda ? 'Vous pouvez choisir le créneau qui vous convient ici : ' + cfg.agenda : 'Quels créneaux vous conviendraient pour un échange de 20 minutes ?',
     };
-    const remplir = t => String(t || '').replace(/\{(\w+)\}/g, (x, k) => k in v && (v[k] || !['cabinet', 'signature', 'nom_expediteur'].includes(k)) ? v[k] : x).replace(/[ \t]+\n/g, '\n').trim();
-    let corps = remplir(m.corps);
-    if (nomModele === 'premier' && cfg.mention && !corps.includes(cfg.mention)) corps += '\n\n' + cfg.mention;
-    return { objet: remplir(m.objet), corps };
+    const f = t => String(t || '').replace(/\{(\w+)\}/g, (x, k) => k in v && (v[k] || !['cabinet', 'signature', 'nom_expediteur'].includes(k)) ? v[k] : x).replace(/[ \t]+\n/g, '\n').trim();
+    let corps = f(m.corps);
+    const mention = /^(dear|hello|hi)\b/i.test(corps) ? 'Your business contact details come from public sources. If you would rather not hear from me again, reply "stop" and I will not write to you again.' : cfg.mention;
+    if (premier && cfg.mention && !corps.includes(mention)) corps += '\n\n' + mention;
+    return { objet: f(m.objet), corps };
+  }
+
+  // --- Actualités et urgence ---
+  // e : ce que l'événement change pour l'entreprise ; f : fonctions les plus concernées.
+  const TYPES = {
+    nomination: { nom: 'Nomination', poids: 40, e: 'Une prise de poste est le moment où les priorités commerciales se fixent.', f: ['dg', 'commercial', 'marketing', 'finance'] },
+    acquisition: { nom: 'Acquisition ou cession', poids: 38, e: 'Un changement de périmètre oblige à revoir les offres et les prix des deux côtés.', f: ['dg', 'strategie', 'finance'] },
+    financement: { nom: 'Financement', poids: 34, e: 'Après un financement, la question du modèle de revenus et de la croissance rentable arrive vite.', f: ['dg', 'finance', 'commercial'] },
+    prix: { nom: 'Prix', poids: 33, e: 'Quand les prix bougent, la façon de les construire et de les expliquer aux clients devient décisive.', f: ['pricing', 'commercial', 'marketing'] },
+    resultats: { nom: 'Résultats', poids: 28, e: 'Une publication de résultats remet la marge et la croissance au centre des discussions.', f: ['finance', 'dg', 'commercial'] },
+    strategie: { nom: 'Stratégie', poids: 27, e: 'Un nouveau plan pose la question des leviers de revenus, pas seulement des coûts.', f: ['strategie', 'dg', 'finance'] },
+    offre: { nom: 'Nouvelle offre', poids: 21, e: 'Un lancement est le bon moment pour vérifier le prix, le packaging et la montée en gamme.', f: ['produit', 'marketing', 'digital', 'pricing'] },
+    expansion: { nom: 'Développement', poids: 18, e: 'Se développer demande d\'adapter ses prix et son organisation commerciale à chaque marché.', f: ['commercial', 'strategie', 'dg'] },
+    parole: { nom: 'Prise de parole', poids: 24, e: '', f: ['dg', 'commercial', 'marketing', 'strategie'] },
+    sensible: { nom: 'Sujet sensible', poids: -30, e: '', f: [] },
+    autre: { nom: 'Actualité', poids: 6, e: '', f: [] },
+  };
+  const REGLES = [
+    ['sensible', /cyber-?attaque|piratage|accident|incendie|\bmorts?\b|décès|décédé|tué|proc[èe]s|condamn|grève|enquête|perquisition|harcèlement|scandale|plainte|rappel de produit|suicide|garde à vue|tribunal/i],
+    ['nomination', /\bnomm[ée]|\bnomination|prend (la tête|la direction|les commandes|les rênes)|succède|nouve(au|lle) (pdg|dg|directeur|directrice|patron|patronne|président|présidente|ceo)|quitte (ses fonctions|la direction|la tête)|à la tête d/i],
+    ['acquisition', /acqui(ert|sition|érir)|rach[èea]t|\bc[èé]d(e|er|ée)\b|\bcessions?\b|\bfusion|\bopa\b|\breprise de\b|s'empare|s'offre|entre au capital|prise de participation|\blbo\b/i],
+    ['financement', /l[èe]ve(nt)? \d|levée de fonds|tour de table|introduction en bourse|refinance|émission obligataire/i],
+    ['prix', /\bprix\b|\btarif|\binflation|pouvoir d'achat|promotions?\b|pricing/i],
+    ['resultats', /\bmarges?\b|bénéfice|résultats?\b|chiffre d'affaires|\bpertes?\b|profit|\bventes\b|prévisions|objectifs? annuel/i],
+    ['strategie', /plan stratégique|feuille de route|restructur|suppressions? (de|d')|réorganis|transformation|recentr|plan social|\bpse\b/i],
+    ['offre', /\blanc(e|ent|ement)\b|nouvelle (offre|gamme|marque|formule)|abonnement|intelligence artificielle|\bIA\b|partenariat|s'allie|dévoile/i],
+    ['expansion', /\bouvr(e|ent|ir)\b|ouverture|s'implant|s'étend|international|\busine\b|investit|investissement|recrut/i],
+    ['parole', /\b(pdg|dg|ceo|directeur général|directrice générale|présidente?|patronn?e?) d|interview|entretien avec/i],
+  ];
+  // Sources à consulter en priorité par practice ; chaque entreprise peut avoir les siennes en plus.
+  const SOURCES = {
+    consumer: ['lsa-conso.fr', 'lineaires.com', 'e-marketing.fr', 'fashionnetwork.com', 'lesechos.fr'],
+    tmt: ['frenchweb.fr', 'maddyness.com', 'journaldunet.com', 'usine-digitale.fr', 'lesechos.fr'],
+    industrials: ['usinenouvelle.com', 'batiactu.com', 'latribune.fr', 'lesechos.fr'],
+    'financial-services': ['agefi.fr', 'argusdelassurance.com', 'latribune.fr', 'lesechos.fr'],
+    'healthcare-life-sciences': ['pharmaceutiques.com', 'ticpharma.com', 'usinenouvelle.com', 'lesechos.fr'],
+    'private-equity': ['cfnews.net', 'capitalfinance.lesechos.fr', 'agefi.fr', 'fusacq.com'],
+  };
+  const FREQUENCES = { '4h': 'Toutes les 4 heures', demi: 'Deux fois par jour', jour: 'Tous les jours', ouvre: 'Du lundi au vendredi', bihebdo: 'Lundi et jeudi', hebdo: 'Le lundi', pause: 'En pause' };
+  const aParis = d => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value])); return { jour: `${p.year}-${p.month}-${p.day}`, h: +p.hour }; };
+  function veilleDue(freq, derniere, maintenant) {
+    const n = aParis(maintenant), d = derniere ? aParis(new Date(derniere)) : null, w = new Date(versMs(n.jour)).getUTCDay();
+    if (freq === 'pause') return false;
+    if (freq === '4h') return !d || maintenant - new Date(derniere) > 3.4 * 36e5;
+    if (freq === 'demi') return !d || d.jour !== n.jour || (n.h >= 12 && d.h < 12);
+    if (d && d.jour === n.jour) return false;
+    return { ouvre: w > 0 && w < 6, bihebdo: w === 1 || w === 4, hebdo: w === 1 }[freq] ?? true;
+  }
+  const BRUIT = /support des|rachats? (d'|de ses |de leurs )actions|actions à suivre|c[èe]de (du terrain|en (séance|bourse))|en séance|objectif de cours|valeurs? à suivre|oubliez|coup de cœur|à moins de \d+ (euros|€)|s'offre à vous|\bavis conso|calendrier de l'avent/i;
+  const typer = t => (REGLES.find(r => r[1].test(t || '')) || ['autre'])[0];
+  const jourPlein = d => !d ? null : /^\d{4}-\d\d$/.test(d) ? d + '-15' : /^\d{4}-\d\d-\d\d/.test(d) ? d.slice(0, 10) : null;
+  function actualites(etat, ent) {
+    const v = ((etat.veille || {})[ent.id] || []).filter(s => s.avis !== 'ecarte');
+    return [...v, ...(ent.signaux || []).filter(s => s.texte).map(s => ({ date: jourPlein(s.date), titre: s.texte, url: s.source, type: typer(s.texte), fiche: true }))].filter(s => s.date).sort((a, b) => a.date < b.date ? 1 : -1);
+  }
+  const valeurSignal = (s, c, jour) => { const t = TYPES[s.type] || TYPES.autre, age = Math.max(0, ecart(s.date, jour)); return (t.poids + ((s.contacts || []).includes(c.id) ? 15 : 0) + (t.f.includes(c.fonction) ? 8 : 0)) * Math.pow(.5, age / 14); };
+  function urgence(etat, ent, c, jour) {
+    const d = etat.suivi[c.id], a = d && d.angle;
+    let meilleur = null, sensible = false;
+    for (const s of actualites(etat, ent)) { if (s.date > jour) continue; const v = valeurSignal(s, c, jour); if (s.type === 'sensible' && ecart(s.date, jour) <= 10) sensible = true; if (v > 0 && (!meilleur || v > meilleur.v)) meilleur = { v, s }; }
+    if (a) {
+      const frais = ecart(a.date, jour) <= (a.urgence === 'plus_tard' ? 60 : 21), attendre = a.revoir && a.revoir > jour;
+      if (frais && (a.urgence !== 'plus_tard' || attendre)) return { niveau: a.urgence, valeur: { maintenant: 100, semaine: 45, plus_tard: 5 }[a.urgence] + (meilleur ? meilleur.v / 10 : 0), raison: a.texte, verifie: true, signal: meilleur && meilleur.s, revoir: a.revoir };
+    }
+    if (sensible) return { niveau: 'plus_tard', valeur: 0, raison: 'Sujet sensible dans l\'actualité récente : mieux vaut attendre.', signal: null };
+    if (meilleur && meilleur.v >= 16) return { niveau: 'semaine', valeur: meilleur.v, raison: meilleur.s.titre, signal: meilleur.s };
+    return { niveau: 'plus_tard', valeur: meilleur ? meilleur.v : 0, raison: meilleur ? meilleur.s.titre : ent.pourquoi || 'Pas encore d\'actualité exploitable trouvée.', signal: meilleur && meilleur.s };
+  }
+
+  // Mail composé pour chaque contact à partir de son rôle, de l'actualité et de la mission, quand Claude ne l'a pas encore écrit.
+  const PAR_FONCTION = {
+    dg: 'À la direction générale, le sujet revient souvent sous la même forme : quelle part de la croissance vient vraiment du prix et de l\'offre, et quelle part seulement du volume ?',
+    commercial: 'Côté commercial, la question est souvent de savoir quelles remises créent du volume et lesquelles coûtent seulement de la marge.',
+    marketing: 'Côté marketing, la question est souvent de savoir ce que les clients valorisent assez pour le payer, et comment l\'offre le leur montre.',
+    pricing: 'Pour une équipe pricing, la difficulté est souvent moins de calculer le bon prix que de le faire appliquer sur le terrain.',
+    finance: 'Côté finance, la question est souvent de savoir où la marge se perd entre le prix affiché et le prix réellement encaissé.',
+    strategie: 'Côté stratégie, la question est souvent de choisir les segments où la croissance sera rentable, et d\'y accorder les moyens.',
+    digital: 'Côté digital, la question est souvent de transformer l\'usage en revenu, sans freiner l\'adoption.',
+    produit: 'Côté produit, la question est souvent de décider ce qui entre dans l\'offre de base et ce que les clients paieront en plus.',
+    achats: 'Côté achats, la hausse des coûts pose vite la question de ce qui peut être répercuté, à qui et comment.',
+  };
+  function composer(etat, ent, c) {
+    const jour = etat.jour || depuisMs(Date.now()), m = (ent.missions || [])[0], p = ['Bonjour {prenom},'];
+    // Seul un titre récent, positif et relié à un vrai article est cité.
+    const s = actualites(etat, ent).filter(x => !x.fiche && x.source && ['nomination', 'acquisition', 'financement', 'strategie', 'offre', 'expansion'].includes(x.type) && x.date <= jour && ecart(x.date, jour) <= 30).sort((x, y) => valeurSignal(y, c, jour) - valeurSignal(x, c, jour))[0];
+    if (s) p.push(`J'ai lu dans la presse « ${s.titre} » (${s.source}, ${new Date(s.date + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' })}). ${TYPES[s.type].e}`);
+    p.push(PAR_FONCTION[c.fonction] || 'Dans beaucoup d\'entreprises, le prix et l\'offre restent des leviers de croissance moins travaillés que les coûts.');
+    p.push(m ? `C'est le type de sujet sur lequel nous intervenons. Pour {entreprise}, je pense en particulier à ceci : {mission}.` : 'C\'est le type de sujet sur lequel nous intervenons.');
+    p.push('Est-ce un sujet pour vous en ce moment ? Si oui, 20 minutes suffisent pour en parler.', '{signature}');
+    return { objet: '{entreprise} : {mission}', corps: p.join('\n\n') };
   }
   const manques = m => [...new Set((m.objet + ' ' + m.corps).match(/\{\w+\}|\[[^\]\n]{2,40}\]/g) || [])];
 
@@ -148,6 +245,8 @@
     return (4 - (ent.priorite || 2)) * 30 + (4 - (c.priorite || 2)) * 10 + (POIDS_NIVEAU[c.niveau] || 0) + (POIDS_FONCTION[c.fonction] || 0)
       + ({ verifie: 10, estime: 4 }[mail.statut] || 0) + ((ent.signaux || []).length ? 8 : 0);
   }
+  // Une actualité vérifiée après le dernier message justifie d'avancer la relance.
+  const aRelancerTot = (d, jour) => { const e = actifs(d).filter(x => x.type === 'envoi').map(x => x.date).sort().pop(); return !!(d.angle && d.angle.urgence === 'maintenant' && ecart(d.angle.date, jour) <= 14 && e && d.angle.date > e); };
   function etatEntreprise(etat, ent, jour) {
     const r = { enCours: 0, engagee: false, formatConfirme: ent.email_format_statut === 'verifie', rebonds: 0, dernierNouveau: null };
     for (const c of ent.contacts) {
@@ -163,7 +262,11 @@
     }
     return r;
   }
+  // Feu vert : avant d'écrire, savoir si l'entreprise est libre ou déjà suivie par quelqu'un du cabinet.
+  const COMPTES = { a_demander: 'Feu vert à demander', libre: 'Libre', suivi: 'Déjà suivie par un collègue', interdit: 'Ne pas contacter' };
+  const compte = (etat, ent) => ((etat.comptes || {})[ent.id] || {}).etat || (etat.config.feu_vert ? 'a_demander' : 'libre');
   function planDuJour(etat, jour) {
+    etat.jour = jour;
     const cfg = etat.config, actions = [], alertes = [], gagnees = new Set(), candidats = {};
     let dejaNouveaux = 0;
     for (const ent of etat.entreprises) for (const c of ent.contacts) {
@@ -172,7 +275,7 @@
       const premier = actifs(d).find(e => e.type === 'envoi'); if (premier && premier.date === jour) dejaNouveaux++;
     }
     for (const ent of etat.entreprises) {
-      const ee = etatEntreprise(etat, ent, jour);
+      const ee = etatEntreprise(etat, ent, jour), bloque = ['suivi', 'interdit'].includes(compte(etat, ent));
       if (ee.rebonds >= 2 && !ee.formatConfirme) alertes.push({ ent, texte: `${ent.nom} : ${ee.rebonds} adresses rejetées, le format ${ent.email_format || ''} est sans doute faux.` });
       let meilleur = null;
       for (const c of ent.contacts) {
@@ -182,32 +285,40 @@
           if (st === 'repondu') { type = 'reponse'; titre = 'Répondre et proposer un créneau'; modele = 'reponse'; canal = 'email'; }
           else if (st === 'rdv') { type = 'rdv'; titre = d.prochaine === jour ? 'Rendez-vous aujourd\'hui' : 'Noter la suite du rendez-vous'; }
           else if (st === 'proposition') { type = 'proposition'; titre = 'Relancer la proposition'; modele = 'reponse'; canal = 'email'; }
-          else if (ee.engagee) continue; // un collègue a répondu : on ne relance pas les autres en parallèle
+          else if (ee.engagee || bloque) continue; // un collègue a répondu : on ne relance pas les autres en parallèle
           else {
             const s = cfg.sequence[d.etape]; if (!s) continue;
             canal = s.canal === 'email' && !mail.adresse ? 'linkedin' : s.canal;
             modele = canal === 'linkedin' ? 'linkedin' : s.modele; type = 'relance';
-            titre = d.email_invalide ? 'Adresse rejetée : passer par LinkedIn' : canal === 'linkedin' ? 'Écrire sur LinkedIn' : d.etape === cfg.sequence.length - 1 ? 'Dernier message' : 'Relancer par mail';
+            titre = d.email_invalide ? 'Adresse rejetée : passer par LinkedIn' : canal === 'linkedin' ? 'Écrire sur LinkedIn' : !d.etape ? 'Premier mail' : d.etape === cfg.sequence.length - 1 ? 'Dernier message' : 'Relancer par mail';
           }
-          actions.push({ type, titre, modele, canal, ent, c, mail, retard: ecart(d.prochaine, jour), score: score(ent, c, mail) });
-        } else if (st === 'a_contacter' && !(d && d.prochaine > jour) && !ee.engagee && !gagnees.has(ent.practice)
+          actions.push({ type, titre, modele, canal, ent, c, mail, retard: ecart(d.prochaine, jour), score: score(ent, c, mail), u: urgence(etat, ent, c, jour) });
+        } else if (st === 'contacte' && !ee.engagee && !bloque && d.prochaine && aRelancerTot(d, jour) && cfg.sequence[d.etape]) {
+          const canal = mail.adresse ? 'email' : 'linkedin';
+          actions.push({ type: 'opportunite', titre: 'Actualité : relancer sans attendre', modele: canal === 'email' ? 'relance' : 'linkedin', canal, ent, c, mail, retard: 0, score: score(ent, c, mail) + 100, u: urgence(etat, ent, c, jour) });
+        } else if (st === 'a_contacter' && !(d && d.prochaine > jour) && !ee.engagee && !bloque && !gagnees.has(ent.practice)
           && ee.enCours < (ee.formatConfirme ? cfg.max_par_entreprise : 1) && ee.dernierNouveau !== jour && !(ee.rebonds >= 2 && !ee.formatConfirme)) {
-          const s = score(ent, c, mail);
-          if (!meilleur || s > meilleur.score) meilleur = { type: 'nouveau', titre: mail.adresse ? 'Premier mail' : 'Premier contact LinkedIn', modele: mail.adresse ? 'premier' : 'linkedin', canal: mail.adresse ? 'email' : 'linkedin', ent, c, mail, retard: 0, score: s };
+          const u = urgence(etat, ent, c, jour), s = score(ent, c, mail) + (u.niveau === 'maintenant' ? 300 : u.niveau === 'semaine' ? 40 + u.valeur * 2 : 0) - (u.verifie && u.niveau === 'plus_tard' ? 200 : 0);
+          if (!meilleur || s > meilleur.score) meilleur = { type: 'nouveau', titre: mail.adresse ? 'Premier mail' : 'Premier contact LinkedIn', modele: mail.adresse ? 'premier' : 'linkedin', canal: mail.adresse ? 'email' : 'linkedin', ent, c, mail, retard: 0, score: s, u };
         }
       }
       if (meilleur) (candidats[ent.practice] = candidats[ent.practice] || []).push(meilleur);
     }
     // Nouveaux contacts : à tour de rôle entre practices, pour avancer vers un contrat dans chacune.
     let reste = Math.max(0, cfg.nouveaux_par_jour - dejaNouveaux);
-    const files = Object.values(candidats); files.forEach(f => f.sort((a, b) => b.score - a.score || (a.c.id < b.c.id ? -1 : 1)));
+    // Les opportunités vérifiées passent d'abord, tous secteurs confondus et hors quota.
+    const tous = Object.values(candidats).flat(), attente = [];
+    for (const x of tous) if (x.u.niveau === 'maintenant') { actions.push({ ...x, type: 'opportunite', titre: 'Opportunité : ' + x.titre.toLowerCase() }); reste--; }
+    const files = Object.values(candidats).map(f => f.filter(x => x.u.niveau !== 'maintenant' && !(x.u.verifie && x.u.niveau === 'plus_tard'))); files.forEach(f => f.sort((a, b) => b.score - a.score || (a.c.id < b.c.id ? -1 : 1)));
     // La practice qui commence change chaque jour, sinon un petit quota servirait toujours les mêmes.
     const decal = files.length ? Math.floor(versMs(jour) / J) % files.length : 0;
     const tour = files.slice(decal).concat(files.slice(0, decal));
     if (ouvre(jour)) while (reste > 0 && tour.some(f => f.length)) for (const f of tour) if (f.length && reste > 0) { actions.push(f.shift()); reste--; }
-    const ordre = { reponse: 0, rdv: 1, proposition: 2, relance: 3, nouveau: 4 };
+    const pris = new Set(actions.map(a => a.ent.id)); for (const x of tous) if (!pris.has(x.ent.id)) attente.push(x);
+    const semaine = attente.filter(x => x.u.niveau === 'semaine').sort((a, b) => b.score - a.score), plusTard = attente.filter(x => x.u.niveau === 'plus_tard').sort((a, b) => b.score - a.score);
+    const ordre = { reponse: 0, rdv: 1, opportunite: 2, proposition: 3, relance: 4, nouveau: 5 };
     actions.sort((a, b) => ordre[a.type] - ordre[b.type] || (a.type === 'nouveau' ? 0 : b.retard - a.retard || b.score - a.score));
-    return { jour, ouvre: ouvre(jour), actions, alertes, dejaNouveaux };
+    return { jour, ouvre: ouvre(jour), actions, alertes, dejaNouveaux, semaine, plusTard };
   }
 
   // --- Résultats ---
@@ -245,10 +356,11 @@
       if (!c.source) { erreurs.push(`${c.prenom} ${c.nom} : sans source`); return false; }
       const id = idContact(ent.id, c); if (vus.has(id)) { erreurs.push(`${c.prenom} ${c.nom} : doublon`); return false; }
       vus.add(id); return true;
-    }).map(c => Object.assign({}, c, { id: idContact(ent.id, c) }));
+    // Une adresse estimée se recalcule au moment d'écrire : on ne la conserve pas (recommandation CNIL d'octobre 2026).
+    }).map(c => Object.assign({}, c, { id: idContact(ent.id, c) }, c.email_statut !== 'verifie' && c.email && calculerEmail(ent.email_format, c) ? { email: null, email_statut: 'inconnu' } : {}));
     return { ent, erreurs };
   }
   const configurer = c => Object.assign({}, CONFIG, c || {}, { modeles: Object.assign({}, CONFIG.modeles, c && c.modeles) });
 
-  g.Moteur = { STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, manques, planDuJour, etatEntreprise, bilan, preparer };
+  g.Moteur = { STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
 })(globalThis);

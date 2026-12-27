@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import '../moteur.js';
-const M = globalThis.Moteur, cfg = M.configurer({ nom: 'Test', cabinet: 'Cab', nouveaux_par_jour: 4 });
+const M = globalThis.Moteur, cfg = M.configurer({ nom: 'Test', cabinet: 'Cab', nouveaux_par_jour: 4, feu_vert: false });
 const ent = (practice, nom, n, x = {}) => M.preparer({ nom, email_format: '{prenom}.{nom}@' + M.slug(nom) + '.fr', missions: [{ titre: 'Prix' }], ...x,
   contacts: Array.from({ length: n }, (_, i) => ({ prenom: 'Jean-Noël', nom: `D'Été ${'abcdefghij'[i]}`, niveau: 'comex', source: 'https://x.fr' })) }, practice, nom).ent;
 const etat = (...e) => ({ config: cfg, practices: [], entreprises: e, suivi: {} });
@@ -68,8 +68,8 @@ test('practice gagnée : plus de nouveaux contacts', () => {
   assert.equal(M.planDuJour(s, '2027-01-06').actions.length, 0);
 });
 test('messages : jetons remplis, mention d\'opposition sur le premier mail', () => {
-  const e = ent('a', 'A1', 1, { mail_type: { objet: '{entreprise}', corps: 'Bonjour {prenom},\n{signature}' } }), s = etat(e);
-  const m = M.message(s, e, e.contacts[0], null, 'premier'); assert.equal(m.objet, 'A1'); assert.ok(m.corps.includes('stop')); assert.deepEqual(M.manques(m), []);
+  const e = ent('a', 'A1', 1, {}), s = etat(e);
+  const m = M.message(s, e, e.contacts[0], null, 'premier'); assert.equal(m.objet, 'A1 : prix'); assert.ok(m.corps.includes('stop')); assert.deepEqual(M.manques(m), []);
   faire(s, e.contacts[0], envoi('2027-01-05')); assert.equal(M.message(s, e, e.contacts[0], s.suivi[e.contacts[0].id], 'relance').objet, 'Re: Sujet');
 });
 test('bilan', () => {
@@ -79,4 +79,41 @@ test('bilan', () => {
 test('un mail envoyé avant le rendez-vous ne déplace pas sa date', () => {
   let d = M.ajouter(null, { type: 'rdv', quand: '2027-03-02T10:30', date: '2027-01-05' }, cfg).doc; d = M.ajouter(d, envoi('2027-01-06'), cfg).doc;
   assert.equal(d.prochaine, '2027-03-02'); assert.equal(d.statut, 'rdv');
+});
+
+const angle = (urgence, date, x = {}) => ({ urgence, date, texte: 'raison', ts: 1, objet: 'O', corps: 'Bonjour {prenom}\n{signature}', ...x });
+test('typage des titres', () => {
+  for (const [t, k] of [['Untel nommé directeur général de X', 'nomination'], ['X rachète Y', 'acquisition'], ['X lève 20 millions', 'financement'], ['X augmente ses prix', 'prix'], ['X victime d\'une cyberattaque', 'sensible'], ['Le bilan de X', 'autre']]) assert.equal(M.typer(t), k, t);
+});
+test('une opportunité vérifiée passe en tête, même hors quota ; « plus tard » attend', () => {
+  const e = [1, 2, 3, 4, 5, 6].map(i => ent('a', 'A' + i, 2)), s = etat(...e);
+  s.suivi[e[5].contacts[1].id] = { ...M.vide(), angle: angle('maintenant', '2027-01-04') }; s.suivi[e[0].contacts[0].id] = { ...M.vide(), angle: angle('plus_tard', '2027-01-04', { revoir: '2027-02-01' }) }; s.suivi[e[0].contacts[1].id] = { ...M.vide(), angle: angle('plus_tard', '2027-01-04', { revoir: '2027-02-01' }) };
+  const p = M.planDuJour(s, '2027-01-05'); assert.equal(p.actions[0].c.id, e[5].contacts[1].id); assert.equal(p.actions[0].type, 'opportunite'); assert.ok(!p.actions.some(a => a.ent === e[0])); assert.ok(p.plusTard.some(a => a.ent === e[0])); assert.equal(p.actions.length, 4);
+  assert.ok(M.message(s, e[5], e[5].contacts[1], s.suivi[e[5].contacts[1].id], 'premier').corps.startsWith('Bonjour Jean-Noël\nTest'));
+});
+test('actualité non vérifiée : cette semaine, puis s\'efface ; sujet sensible : attendre', () => {
+  const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0]; s.veille = { [e.id]: [{ date: '2027-01-04', titre: 'A1 rachète B', type: 'acquisition', source: 'x.fr', url: 'https://x.fr' }] };
+  assert.equal(M.urgence(s, e, c, '2027-01-05').niveau, 'semaine'); assert.equal(M.urgence(s, e, c, '2027-03-05').niveau, 'plus_tard'); s.jour = '2027-01-05'; assert.ok(M.composer(s, e, c).corps.includes('A1 rachète B'));
+  s.veille[e.id].push({ date: '2027-01-05', titre: 'Accident', type: 'sensible' }); assert.equal(M.urgence(s, e, c, '2027-01-05').niveau, 'plus_tard');
+});
+test('actualité après un envoi : relance avancée une seule fois', () => {
+  const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0]; faire(s, c, envoi('2027-01-05')); s.suivi[c.id].angle = angle('maintenant', '2027-01-06');
+  assert.equal(M.planDuJour(s, '2027-01-06').actions[0].type, 'opportunite'); faire(s, c, envoi('2027-01-06')); assert.equal(M.planDuJour(s, '2027-01-06').actions.length, 0);
+});
+test('fusion : une analyse de Claude n\'est pas effacée par un écran resté ouvert', () => {
+  const a = { ...M.vide(), maj: 5, angle: angle('maintenant', '2027-01-04') }, b = { ...M.vide(), maj: 9, brouillon: { objet: 'x', corps: 'y' } }; const f = M.fusionner(b, a, cfg); assert.ok(f.angle && f.brouillon);
+});
+
+test('fréquence de la veille', () => {
+  const m = new Date('2027-01-05T04:23:00Z'), hier = '2027-01-04T04:23:00Z'; // mardi, 5 h 23 à Paris
+  for (const [f, r] of [['jour', true], ['ouvre', true], ['bihebdo', false], ['hebdo', false], ['pause', false], ['4h', true], ['demi', true]]) assert.equal(M.veilleDue(f, hier, m), r, f);
+  assert.equal(M.veilleDue('jour', '2027-01-05T03:00:00Z', m), false); assert.equal(M.veilleDue('demi', '2027-01-05T04:23:00Z', new Date('2027-01-05T11:23:00Z')), true); assert.equal(M.veilleDue('jour', null, m), true);
+});
+
+test('feu vert : demandé par défaut ; une entreprise suivie ou interdite sort du plan', () => {
+  const e = ent('a', 'A1', 2), s = etat(e); s.config = M.configurer({ nom: 'T', cabinet: 'C' }); assert.equal(M.compte(s, e), 'a_demander'); assert.equal(M.planDuJour(s, '2027-01-05').actions.length, 1);
+  for (const x of ['suivi', 'interdit']) { s.comptes = { [e.id]: { etat: x } }; assert.equal(M.planDuJour(s, '2027-01-05').actions.length, 0); }
+});
+test('une adresse estimée n\'est pas conservée, une adresse publiée oui', () => {
+  const p = st => M.preparer({ nom: 'X', email_format: '{prenom}.{nom}@x.fr', contacts: [{ prenom: 'A', nom: 'B', email: 'a.b@x.fr', email_statut: st, source: 's' }] }, 'p', 'x').ent.contacts[0].email; assert.equal(p('estime'), null); assert.equal(p('verifie'), 'a.b@x.fr');
 });
