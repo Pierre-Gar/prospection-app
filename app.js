@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const M = Moteur, $ = s => document.querySelector(s), app = $('#app');
+  const M = Moteur, K = Methodes, $ = s => document.querySelector(s), app = $('#app');
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const lien = u => /^https?:\/\//i.test(u || '') ? esc(u) : '#';
   const pad = n => String(n).padStart(2, '0');
@@ -8,14 +8,14 @@
   const court = d => d ? new Date(d.slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.slice(0, 4) !== auj().slice(0, 4) ? { year: 'numeric' } : {}) }) : '';
   const garder = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
   const retrouver = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  const VUES = { jour: 'À faire', entreprises: 'Entreprises', suivi: 'En cours', resultats: 'Résultats', reglages: 'Réglages' };
+  const VUES = { jour: 'À faire', entreprises: 'Entreprises', suivi: 'En cours', methodes: 'Méthodes', resultats: 'Résultats', reglages: 'Réglages' };
   const S = { vue: 'jour', quand: 'maintenant', ouvert: null, sel: null, q: '', practice: '', statut: '', prio: '', max: 60, brouillons: {} };
   let depot, etat, parId = new Map(), dernierChargement = 0;
 
   // --- Données ---
   function assembler(d) {
     if (d.practices) etat = { practices: d.practices, entreprises: d.entreprises };
-    etat.suivi = d.suivi; etat.config = M.configurer(d.config); etat.ajouts = d.ajouts; etat.sources = d.sources; etat.comptes = d.comptes; etat.veille = d.veille; etat.etatVeille = d.etatVeille; depot.config = etat.config;
+    etat.suivi = d.suivi; etat.config = M.configurer(d.config); etat.ajouts = d.ajouts; etat.sources = d.sources; etat.comptes = d.comptes; etat.veille = d.veille; etat.etatVeille = d.etatVeille; etat.pistes = d.pistes; etat.evenements = d.reperes.evenements || []; etat.liens = d.reperes.liens || []; depot.config = etat.config;
     parId = new Map();
     for (const e of etat.entreprises) {
       e.contacts = e.contacts.filter(c => !c.ajoute); parId.set(e.id, { ent: e });
@@ -29,7 +29,7 @@
   function sauver(id, doc) { etat.suivi[id] = doc; depot.enregistrer('suivi/' + parId.get(id).ent.practice + '.json', id, doc); }
   function changerCompte(ids, e) {
     const avant = ids.map(i => [i, (etat.comptes || {})[i]]), ecrire = (i, v) => { etat.comptes[i] = v; depot.enregistrer('suivi/comptes.json', i, v); };
-    ids.forEach(i => ecrire(i, { etat: e, le: auj() })); rendre();
+    ids.forEach(i => ecrire(i, { ...(etat.comptes[i] || {}), etat: e, le: auj() })); rendre();
     toast(ids.length > 1 ? ids.length + ' entreprises : ' + M.COMPTES[e].toLowerCase() : M.COMPTES[e], () => { avant.forEach(([i, v]) => ecrire(i, v || { etat: 'a_demander', le: auj() })); rendre(); });
   }
   function noter(id, evt, texte) {
@@ -79,7 +79,7 @@
   function rendre() {
     const y = $('.liste') && $('.liste').dataset.vue === S.vue + S.quand ? $('.liste').scrollTop : 0;
     $('nav').innerHTML = Object.entries(VUES).map(([k, v]) => `<button data-a="vue" data-v="${k}" ${S.vue === k ? 'aria-current="page"' : ''}>${v}</button>`).join('');
-    app.innerHTML = { jour: vueJour, entreprises: vueEntreprises, suivi: vueSuivi, resultats: vueResultats, reglages: vueReglages }[S.vue]();
+    app.innerHTML = { jour: vueJour, entreprises: vueEntreprises, suivi: vueSuivi, methodes: vueMethodes, resultats: vueResultats, reglages: vueReglages }[S.vue]();
     if ($('.liste')) $('.liste').scrollTop = y; ajuster();
   }
   const ajuster = () => { document.querySelectorAll('[data-l]').forEach(e => e.style.width = e.dataset.l + '%'); const t = $('#corps'); if (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; } };
@@ -89,20 +89,26 @@
   function carte(id, titre, sous, raison, etiq, classe) {
     return `<button class="carte" data-a="choisir" data-id="${esc(id)}" ${S.sel === id ? 'aria-current="true"' : ''}><span class="haut"><b>${esc(titre)}</b>${etiq ? `<i class="puce ${classe || ''}">${esc(etiq)}</i>` : ''}</span><span class="sous">${esc(sous)}</span>${raison ? `<span class="raison">${esc(raison)}</span>` : ''}</button>`;
   }
-  const panneau = () => { const x = parId.get(S.sel); return !x ? '' : x.c ? panContact(x.ent, x.c) : panEntreprise(x.ent); };
+  const panneau = () => { const x = parId.get(S.sel); if (S.sel === 'feux') return panFeux(); if (/^piste:/.test(S.sel || '')) return panPiste(S.sel.slice(6)); if (/^methode:/.test(S.sel || '')) return panMethode(S.sel.slice(8)); return !x ? '' : x.c ? panContact(x.ent, x.c) : panEntreprise(x.ent); };
   const heure = iso => iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) : '';
 
   function vueJour() {
     const p = M.planDuJour(etat, auj()), n = p.actions.length, v = etat.etatVeille || {}, l = { maintenant: p.actions, semaine: p.semaine, plus_tard: p.plusTard }[S.quand];
     const faits = Object.values(etat.suivi).filter(d => M.actifs(d).some(e => e.date === auj() && ['envoi', 'reponse', 'rdv', 'proposition'].includes(e.type) && e.par !== 'claude')).length;
-    if ((!S.sel || !l.some(a => a.c.id === S.sel)) && !S.garder) S.sel = innerWidth > 900 && l[0] ? l[0].c.id : S.sel && innerWidth <= 900 && parId.has(S.sel) ? S.sel : null;
+    const feux = K.demandesFeuVert(etat, auj()), prep = K.pistes(etat, auj()).aPreparer, special = S.sel === 'feux' && feux.length || /^piste:/.test(S.sel || '') && prep.some(x => 'piste:' + x.id === S.sel);
+    if (!special && (!S.sel || !l.some(a => a.c.id === S.sel)) && !S.garder) S.sel = innerWidth > 900 && l[0] ? l[0].c.id : S.sel && innerWidth <= 900 && parId.has(S.sel) ? S.sel : null;
     const tete = `<h1>${S.quand === 'maintenant' ? n ? `${n} ${n > 1 ? 'contacts à traiter' : 'contact à traiter'}` : 'Tout est à jour' : NIV[S.quand]}</h1>
       <div class="jauge" role="img" aria-label="${faits} fait(s) sur ${faits + n}"><i data-l="${faits + n ? Math.round(100 * faits / (faits + n)) : 100}"></i></div><p class="doux">${faits} fait${faits > 1 ? 's' : ''} aujourd'hui${p.ouvre ? '' : '. Jour non ouvré : seules les urgences sont proposées'}</p>
       <div class="onglets" role="tablist">${Object.entries(NIV).map(([k, t]) => `<button role="tab" data-a="quand" data-q="${k}" aria-selected="${S.quand === k}">${t} <b>${{ maintenant: n, semaine: p.semaine.length, plus_tard: p.plusTard.length }[k]}</b></button>`).join('')}</div>`;
     let h = p.alertes.length && S.quand === 'maintenant' ? p.alertes.map(a => `<div class="alerte">${esc(a.texte)} <button class="lien" data-a="choisir" data-id="${esc(a.ent.id)}">Corriger</button></div>`).join('') : '';
     const c = a => { const d = suivi(a.c.id) || {}, u = a.u || {}; return carte(a.c.id, `${a.c.prenom} ${a.c.nom}`, `${a.c.poste || ''}, ${a.ent.nom}`, ['reponse', 'rdv', 'proposition'].includes(a.type) ? a.titre : u.raison, { reponse: 'Réponse', rdv: 'Rendez-vous', proposition: 'Proposition', opportunite: 'Opportunité' }[a.type] || (a.type === 'relance' ? 'Relance' : type(u.signal)), { reponse: 'vif', rdv: 'vif', opportunite: 'vif', proposition: 'vif' }[a.type] || (a.type === 'relance' ? '' : u.niveau === 'semaine' ? 'tiede' : '')); };
-    if (S.quand === 'maintenant') { for (const [t, x] of [['À traiter d\'abord', p.actions.filter(a => a.type !== 'nouveau' && a.type !== 'relance')], ['Relances du jour', p.actions.filter(a => a.type === 'relance')], ['Nouveaux contacts du jour', p.actions.filter(a => a.type === 'nouveau')]]) if (x.length) h += `<h2>${t}</h2>` + x.map(c).join(''); if (!n) h += '<p class="vide">Regardez l\'onglet « Cette semaine » si vous voulez prendre de l\'avance.</p>'; }
-    else h += `<p class="vide">${S.quand === 'semaine' ? 'Une actualité récente a été repérée. Claude vérifie les plus fortes chaque matin et les fait remonter dans « Maintenant ».' : 'Rien d\'urgent à leur dire pour l\'instant. Ils remontent dès qu\'une actualité le justifie.'}</p>` + l.slice(0, S.max).map(c).join('') + suite(l);
+    const rep = p.actions.filter(a => ['reponse', 'rdv', 'proposition'].includes(a.type)); if (S.quand === 'maintenant' && rep.length) h += '<h2>Réponses et rendez-vous</h2>' + rep.map(c).join('');
+    if (S.quand === 'maintenant' && feux.length) { const nf = feux.reduce((a, g) => a + g.l.length, 0); h += carte('feux', `Demander ${nf} feu${nf > 1 ? 'x' : ''} vert${nf > 1 ? 's' : ''}`, `${feux.length} message${feux.length > 1 ? 's' : ''} interne${feux.length > 1 ? 's' : ''}, un par practice`, 'Rien ne part vers une entreprise sans l\'accord d\'un partner.', 'En premier', 'vif'); }
+    const dormants = Object.entries(etat.suivi).filter(([i, d]) => d.gmail && !d.etape && parId.has(i) && M.compte(etat, parId.get(i).ent) === 'a_demander').length;
+    if (S.quand === 'maintenant' && dormants) h += `<p class="vide">${dormants} brouillon${dormants > 1 ? 's' : ''} de premier contact dans Gmail attend${dormants > 1 ? 'ent' : ''} aussi un accord : rien à envoyer avant.</p>`;
+    if (S.quand === 'maintenant' && prep.length) h += '<h2>Dates à préparer</h2>' + prep.slice(0, 4).map(cartePiste).join('');
+    if (S.quand === 'maintenant') { for (const [t, x] of [['À saisir maintenant', p.actions.filter(a => a.type === 'opportunite')], ['Relances du jour', p.actions.filter(a => a.type === 'relance')], ['Nouveaux contacts du jour', p.actions.filter(a => a.type === 'nouveau')]]) if (x.length) h += `<h2>${t}</h2>` + x.map(c).join(''); if (!n) h += '<p class="vide">Regardez l\'onglet « Cette semaine » si vous voulez prendre de l\'avance.</p>'; }
+    else h += `<p class="vide">${S.quand === 'semaine' ? 'Une actualité a été repérée, mais il manque encore une raison vérifiée d\'écrire. Claude vérifie les plus fortes chaque matin.' : 'Rien d\'urgent à leur dire pour l\'instant. Ils remontent dès qu\'une actualité le justifie.'}</p>` + l.slice(0, S.max).map(c).join('') + suite(l);
     h += `<div class="pied">${v.le ? `Presse lue ${esc(heure(v.le))} : ${Number(v.articles || 0).toLocaleString('fr-FR')} articles, ${v.entreprises} entreprises et ${v.contacts} contacts recherchés.` : 'La presse n\'a pas encore été lue.'} <button class="lien" data-a="actualiser">Actualiser</button></div>`;
     return deux(tete, h, panneau() || '<p class="vide">Rien de sélectionné.</p>');
   }
@@ -123,7 +129,7 @@
     return deux(`<h1>${l.length} contact${l.length > 1 ? 's' : ''} en cours</h1>${filtres()}`, g.map(([s, x]) => `<h2>${M.STATUTS[s]} (${x.length})</h2>` + x.slice(0, S.max).map(([id, d]) => { const k = parId.get(id); return carte(id, `${k.c.prenom} ${k.c.nom}`, `${k.c.poste || ''}, ${k.ent.nom}`, '', d.prochaine ? (d.prochaine <= auj() ? 'à traiter' : court(d.prochaine)) : '', d.prochaine && d.prochaine <= auj() ? 'vif' : ''); }).join('')).join('') || '<p class="vide">Les personnes contactées apparaîtront ici.</p>', panneau() || '<p class="vide">Choisissez un contact.</p>');
   }
 
-  const faitHtml = (t, src, d) => `<li>${esc(t)} <span class="doux">${/^https?:/.test(src || '') ? `<a target="_blank" rel="noopener" href="${lien(src)}">${esc(src.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a>, ` : ''}${esc(/^\d{4}-\d\d$/.test(d || '') ? d.split('-').reverse().join('/') : court(d))}</span></li>`;
+  const faitHtml = (t, src, d) => `<li>${esc(t)} <span class="doux">${/^https?:/.test(src || '') ? `<a target="_blank" rel="noopener" href="${lien(src)}">${esc(src.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a>${d ? ', ' : ''}` : ''}${esc(/^\d{4}-\d\d$/.test(d || '') ? d.split('-').reverse().join('/') : court(d))}</span></li>`;
   function panEntreprise(e) {
     const enfants = n => e.organigramme.filter(o => (o.rattache_a || null) === n), noms = new Set(e.organigramme.map(o => o.nom)), vus = new Set();
     const arbre = l => l.length ? `<ul class="arbre">${l.filter(o => !vus.has(o.nom) && vus.add(o.nom)).map(o => `<li><b>${esc(o.nom)}</b> <span class="doux">${esc(o.poste)}</span>${arbre(enfants(o.nom))}</li>`).join('')}</ul>` : '';
@@ -143,7 +149,13 @@
   }
 
   function actionDe(id) { return M.planDuJour(etat, auj()).actions.find(a => a.c.id === id); }
+  const approcheDe = id => { const b = (suivi(id) || {}).brouillon; return b && K.APPROCHES[b.approche] ? b.approche : 'mail'; };
   function etapeDe(ent, c) {
+    const a = etapeBrute(ent, c), k = approcheDe(c.id), d = suivi(c.id);
+    if (!a.modele || (d && d.etape) || k === 'mail') return a;
+    return { ...a, modele: 'premier', canal: K.APPROCHES[k].canal, approche: k };
+  }
+  function etapeBrute(ent, c) {
     const a = actionDe(c.id); if (a) return a;
     const d = suivi(c.id) || M.vide(), mail = M.email(ent, c, d), s = etat.config.sequence[d.etape];
     if (['repondu', 'rdv', 'proposition'].includes(d.statut)) return { modele: 'reponse', canal: 'email', mail };
@@ -152,7 +164,7 @@
   }
   function brouillon(ent, c, a) {
     const d = suivi(c.id); if (S.brouillons[c.id]) return S.brouillons[c.id];
-    return (d && d.brouillon && d.brouillon.objet != null && (!d.brouillon.canal || d.brouillon.canal === a.canal)) ? M.remplir(d.brouillon, etat, ent, c, null, a.modele === 'premier') : M.message(etat, ent, c, d, a.modele);
+    return (d && d.brouillon && d.brouillon.objet != null && (!d.brouillon.canal || d.brouillon.canal === a.canal)) ? M.remplir(d.brouillon, etat, ent, c, null, a.modele === 'premier' && a.canal === 'email') : M.message(etat, ent, c, d, a.modele);
   }
   function urlMessagerie(to, m) {
     const e = encodeURIComponent, t = etat.config.messagerie;
@@ -178,39 +190,81 @@
       <p class="liens"><a class="bouton" target="_blank" rel="noopener" href="${esc(li.url)}">${li.profil ? 'LinkedIn' : 'Chercher sur LinkedIn'}</a>${tel ? `<a class="bouton" href="tel:${esc(tel.replace(/[^\d+]/g, ''))}">Appeler${c.telephone ? '' : ' le standard'}</a>` : ''}</p></div>`;
     if (st !== 'a_contacter') h += `<p><span class="puce ${st === 'repondu' || st === 'rdv' ? 'vif' : ''}">${M.STATUTS[st]}</span> <span class="doux">${d.prochaine ? (d.prochaine > auj() ? 'Prochaine étape le ' + court(d.prochaine) : 'À traiter aujourd\'hui') : fini ? '' : 'Séquence terminée'}</span></p>`;
     if (d.rdv) h += `<div class="bloc"><b>Rendez-vous le ${esc(new Date(d.rdv).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}</b><p class="rang"><a class="bouton" target="_blank" rel="noopener" href="${esc(urlAgenda(ent, c, d.rdv))}">Ajouter à Google Agenda</a><a class="bouton" target="_blank" rel="noopener" href="${esc(urlClaude(promptClaude(ent, c, null, 'rdv')))}">Préparer avec Claude</a></p></div>`;
-    if (!fini && st !== 'rdv') h += `<div class="bloc ${u.niveau}"><h2>${{ maintenant: 'Pourquoi maintenant', semaine: 'Pourquoi cette semaine', plus_tard: u.verifie || u.valeur === 0 && u.raison.startsWith('Sujet') ? 'Pourquoi attendre' : 'Ce que l\'on sait' }[u.niveau]}</h2><p>${esc(u.raison)}</p>${u.verifie && d.angle.faits.length ? `<ul class="faits">${d.angle.faits.map(f => faitHtml(f.texte, f.source, f.date)).join('')}</ul>` : u.signal && u.signal.url ? `<p class="doux"><a target="_blank" rel="noopener" href="${lien(u.signal.url)}">Lire l'article</a>, ${court(u.signal.date)}</p>` : ''}<p class="doux">${u.verifie ? `Vérifié par Claude le ${court(d.angle.date)}${u.revoir ? ', à revoir le ' + court(u.revoir) : ''}` : u.signal ? 'Repéré automatiquement dans la presse, pas encore vérifié' : 'Claude étudie de nouveaux profils chaque matin'}</p></div>`;
+    if (!fini && st !== 'rdv') h += `<div class="bloc ${u.niveau}"><h2>${{ maintenant: 'Pourquoi maintenant', semaine: 'Pourquoi cette semaine', plus_tard: u.verifie || u.valeur === 0 && u.raison.startsWith('Sujet') ? 'Pourquoi attendre' : 'Ce que l\'on sait' }[u.niveau]}</h2><p>${esc(u.raison)}</p>${u.verifie && d.angle.faits.length ? `<ul class="faits">${d.angle.faits.map(f => faitHtml(f.texte, f.source, f.date)).join('')}</ul>${d.angle.prudence ? `<p><b>Attention :</b> ${esc(d.angle.prudence)}</p>` : ''}` : u.signal && u.signal.url ? `<p class="doux"><a target="_blank" rel="noopener" href="${lien(u.signal.url)}">Lire l'article</a>, ${court(u.signal.date)}</p>` : ''}<p class="doux">${u.verifie ? `Vérifié par Claude le ${court(d.angle.date)}${u.revoir ? ', à revoir le ' + court(u.revoir) : ''}` : u.signal ? 'Repéré automatiquement dans la presse, pas encore vérifié' : 'Claude étudie de nouveaux profils chaque matin'}</p></div>`;
     if (a.modele) {
-      const m = brouillon(ent, c, a), mq = M.manques(m), li2 = a.canal === 'linkedin', pret = !!d.gmail && !S.brouillons[c.id], ouvert = S.ouvert === c.id;
-      const origine = S.brouillons[c.id] || (d.brouillon && !d.gmail) ? 'Version modifiée' : a.modele === 'premier' && M.ecritParClaude(d) || d.gmail ? 'Écrit par Claude pour cette personne' : 'Composé selon son rôle' + (/dans la presse/.test(m.corps) ? ' et l\'actualité' : '');
+      const m = brouillon(ent, c, a), mq = M.manques(m), li2 = a.canal !== 'email', choix = !d.etape && st === 'a_contacter' ? K.approchesDe(d) : [], oral = a.approche && K.APPROCHES[a.approche].oral, ctl = K.controler(m), pret = !!d.gmail && !S.brouillons[c.id], ouvert = S.ouvert === c.id;
+      const origine = a.approche ? 'À partir du fait vérifié par Claude' : S.brouillons[c.id] || (d.brouillon && !d.gmail) ? 'Version modifiée' : a.modele === 'premier' && M.ecritParClaude(d) || d.gmail ? 'Écrit par Claude pour cette personne' : 'Composé selon son rôle' + (/dans la presse/.test(m.corps) ? ' et l\'actualité' : '');
       h += `<div class="mail"><div class="origine"><b>${{ premier: 'Premier message', relance: 'Relance', linkedin: 'Message LinkedIn', dernier: 'Dernier message', reponse: 'Réponse' }[a.modele]}</b><span class="doux">${origine}</span></div>
-        ${li2 ? '' : `<label class="champ"><span>À</span><input id="adresse" type="email" value="${esc(mail.adresse || '')}" data-id="${esc(c.id)}" placeholder="adresse à compléter"><small class="doux">${{ estime: 'estimée', verifie: 'vérifiée', invalide: 'rejetée', inconnu: '' }[mail.statut]}</small></label><label class="champ"><span>Objet</span><input id="objet" value="${esc(m.objet)}" data-id="${esc(c.id)}"></label>`}
-        <textarea id="corps" aria-label="Message" data-id="${esc(c.id)}">${esc(m.corps)}</textarea></div>${mq.length ? `<div class="alerte">À compléter avant l'envoi : ${esc(mq.join(', '))}. <button class="lien" data-a="vue" data-v="reglages">Ouvrir les réglages</button></div>` : ''}
-        ${M.compte(etat, ent) === 'a_demander' && a.modele === 'premier' || M.compte(etat, ent) === 'a_demander' && st === 'a_contacter' ? `<div class="barre feu"><p><b>${esc(ent.nom)} est-elle libre ?</b> <span class="doux">Vérifiez auprès d'un partner qu'aucun collègue ne la suit déjà.</span></p><button class="principal" data-a="compte" data-e="libre">Oui, feu vert</button><button data-a="compte" data-e="suivi">Déjà suivie</button><button data-a="compte" data-e="interdit">Ne pas contacter</button><button data-a="menu" data-m="plusTard">Plus tard</button><button data-a="menu" data-m="autres">Autres options</button></div>` : `<div class="barre">${ouvert ? `<button class="principal" data-a="envoye" data-canal="${a.canal}">C'est envoyé, suivant</button><button data-a="pasEnvoye">Pas encore</button>`
-          : `${li2 ? `<button class="principal" data-a="copier" data-puis="1">Copier et ouvrir LinkedIn</button>` : pret ? `<a class="bouton principal" data-ouvre="1" target="_blank" rel="noopener" href="https://mail.google.com/mail/#drafts">Ouvrir le brouillon Gmail</a>` : `<a class="bouton principal" id="ouvrirMail" data-ouvre="1" target="_blank" rel="noopener" href="${esc(mail.adresse ? urlMessagerie(mail.adresse, m) : '#')}">${{ gmail: 'Ouvrir dans Gmail', outlook: 'Ouvrir dans Outlook' }[etat.config.messagerie] || 'Ouvrir ma messagerie'}</a>`}
+        ${choix.length > 1 ? `<label class="champ"><span>Façon</span><select data-approche="${esc(c.id)}">${choix.map(([k, t]) => `<option value="${k}" ${approcheDe(c.id) === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
+        ${a.canal !== 'email' ? '' : `<label class="champ"><span>À</span><input id="adresse" type="email" value="${esc(mail.adresse || '')}" data-id="${esc(c.id)}" placeholder="adresse à compléter"><small class="doux">${{ estime: 'estimée', verifie: 'vérifiée', invalide: 'rejetée', inconnu: '' }[mail.statut]}</small></label><label class="champ"><span>Objet</span><input id="objet" value="${esc(m.objet)}" data-id="${esc(c.id)}"></label>`}
+        <textarea id="corps" aria-label="Message" data-id="${esc(c.id)}">${esc(m.corps)}</textarea></div>${oral || mq.length ? '' : `<p class="doux" id="controle">${esc(controleTexte(ctl))}</p>`}${a.modele === 'premier' && !M.preuve(d, auj()) ? '<div class="alerte">Pas encore de fait vérifié pour cette personne. Mieux vaut attendre l\'analyse de Claude que d\'envoyer un texte général.</div>' : ''}${mq.length ? `<div class="alerte">À compléter avant l'envoi : ${esc(mq.join(', '))}. <button class="lien" data-a="vue" data-v="reglages">Ouvrir les réglages</button></div>` : ''}
+        ${M.compte(etat, ent) === 'a_demander' && a.modele === 'premier' || M.compte(etat, ent) === 'a_demander' && st === 'a_contacter' ? `<div class="barre feu"><p><b>${esc(ent.nom)} est-elle libre ?</b> <span class="doux">En attente de l'accord d'un partner : ne rien envoyer avant.</span></p><button class="principal" data-a="feux">Demander l'accord</button><button data-a="compte" data-e="libre">Accord obtenu</button><button data-a="menu" data-m="plusTard">Plus tard</button><button data-a="menu" data-m="autres">Autres options</button></div>` : `<div class="barre">${ouvert ? `<button class="principal" data-a="envoye" data-canal="${a.canal}">${{ appel: 'Appel passé, suivant', courrier: 'Lettre postée, suivant' }[a.canal] || 'C\'est envoyé, suivant'}</button><button data-a="pasEnvoye">Pas encore</button>`
+          : `${li2 ? `${{ appel: tel ? `<a class="bouton principal" data-appel="1" href="tel:${esc(tel.replace(/[^\d+]/g, ''))}">Appeler ${esc(tel)}</a>` : '<button data-a="fiche" data-id="' + esc(ent.id) + '">Trouver le standard</button>', courrier: '<button class="principal" data-a="copier" data-ouvrir="1">Copier la lettre</button>' }[a.canal] || '<button class="principal" data-a="copier" data-puis="1">Copier et ouvrir LinkedIn</button>'}` : pret ? `<a class="bouton principal" data-ouvre="1" target="_blank" rel="noopener" href="https://mail.google.com/mail/#drafts">Ouvrir le brouillon Gmail</a>` : `<a class="bouton principal" id="ouvrirMail" data-ouvre="1" target="_blank" rel="noopener" href="${esc(mail.adresse ? urlMessagerie(mail.adresse, m) : '#')}">${{ gmail: 'Ouvrir dans Gmail', outlook: 'Ouvrir dans Outlook' }[etat.config.messagerie] || 'Ouvrir ma messagerie'}</a>`}
           <button data-a="menu" data-m="plusTard">Plus tard</button><button data-a="menu" data-m="autres">Autres options</button>`}</div>`}
         <div class="menu" id="plusTard" hidden>${[['Demain', 1], ['Dans une semaine', 7], ['Dans un mois', 30], ['Dans trois mois', 90]].map(([t, n]) => `<button data-a="reporter" data-n="${n}">${t}</button>`).join('')}</div>
-        <div class="menu" id="autres" hidden>${ouvert || li2 ? '' : `<button data-a="copier">Copier le texte</button>`}<button data-a="envoye" data-canal="${a.canal}">Déjà envoyé</button><a class="bouton" id="perso" target="_blank" rel="noopener" href="${esc(urlClaude(promptClaude(ent, c, m)))}">Réécrire avec Claude</a><a class="bouton" target="_blank" rel="noopener" href="${esc(urlClaude(promptClaude(ent, c, m, 'appel')))}">Script d'appel</a><button data-a="modele">Revenir au texte d'origine</button><button data-a="fiche" data-id="${esc(ent.id)}">Choisir quelqu'un d'autre</button><button data-a="evt" data-t="perdu">Écarter ce contact</button></div>`;
+        <div class="menu" id="autres" hidden>${M.compte(etat, ent) === 'a_demander' ? '<button data-a="compte" data-e="suivi">Déjà suivie par un collègue</button><button data-a="compte" data-e="interdit">Ne pas contacter l\'entreprise</button>' : ''}${ouvert || li2 ? '' : `<button data-a="copier">Copier le texte</button>`}<button data-a="envoye" data-canal="${a.canal}">Déjà envoyé</button><a class="bouton" id="perso" target="_blank" rel="noopener" href="${esc(urlClaude(promptClaude(ent, c, m)))}">Réécrire avec Claude</a><a class="bouton" target="_blank" rel="noopener" href="${esc(urlClaude(promptClaude(ent, c, m, 'appel')))}">Script d'appel</a><button data-a="modele">Revenir au texte d'origine</button><button data-a="fiche" data-id="${esc(ent.id)}">Choisir quelqu'un d'autre</button><button data-a="evt" data-t="perdu">Écarter ce contact</button></div>`;
     }
     if (fini) h += st === 'stop' ? '<p>Cette personne ne souhaite plus être contactée. Elle ne sera plus jamais proposée.</p>' : '<p class="rang"><button data-a="evt" data-t="reprendre">Reprendre le suivi</button></p>';
     else if (st !== 'a_contacter' || S.ouvert === c.id) h += `<h2>Du nouveau ?</h2><div class="rang"><button data-a="menu" data-m="reponses">Réponse reçue</button><button data-a="demander" data-t="rdv">Rendez-vous pris</button>${['rdv', 'repondu'].includes(st) ? '<button data-a="evt" data-t="proposition">Proposition envoyée</button>' : ''}${['rdv', 'proposition'].includes(st) ? '<button data-a="evt" data-t="gagne">Contrat gagné</button>' : ''}<button data-a="menu" data-m="issues">Autre</button></div>
       <div class="menu" id="reponses" hidden><label>Coller la réponse (facultatif)<textarea id="reponseTexte"></textarea></label>${Object.entries(M.REPONSES).map(([k, v]) => `<button data-a="reponse" data-c="${k}">${v}</button>`).join('')}</div>
       <div class="menu" id="issues" hidden><button data-a="evt" data-t="rebond">Mail revenu en erreur</button><button data-a="demander" data-t="reporter">Reporter à une date</button><button data-a="evt" data-t="proposition">Proposition envoyée</button><button data-a="evt" data-t="gagne">Contrat gagné</button><button data-a="evt" data-t="perdu">Sans suite</button><button data-a="evt" data-t="stop">Ne plus jamais contacter</button></div>`;
     h += '<div id="saisie"></div>';
+    const mes = K.pistes(etat, auj()).ouvertes.filter(p => p.contact === c.id || (p.entreprise === ent.id && !p.contact) || (p.voisins || []).includes(ent.id) || (p.personnes || []).includes(c.id));
+    if (mes.length && !fini) h += `<h2>Autres occasions</h2><div class="grilleCartes">${mes.map(cartePiste).join('')}</div>`;
     const ev = M.actifs(d).slice().sort((x, y) => (y.ts || 0) - (x.ts || 0));
-    const nomEvt = e => ({ envoi: e.canal === 'linkedin' ? 'Message LinkedIn envoyé' : 'Mail envoyé', reponse: 'Réponse : ' + (M.REPONSES[e.categorie] || ''), rebond: 'Mail revenu en erreur', email_corrige: 'Adresse corrigée', rdv: 'Rendez-vous fixé au ' + court(e.quand), proposition: 'Proposition envoyée', gagne: 'Contrat gagné', perdu: 'Sans suite', stop: 'Ne plus contacter', reporter: 'Reporté au ' + court(e.jusqu), reprendre: 'Suivi repris', note: 'Note' }[e.type] || e.type);
+    const nomEvt = e => ({ envoi: ({ linkedin: 'Message LinkedIn envoyé', appel: 'Appel passé', courrier: 'Lettre postée' }[e.canal] || 'Mail envoyé') + (e.methode && e.methode !== 'mail' && K.METHODES[e.methode] ? ' (' + K.nomMethode(e.methode).toLowerCase() + ')' : ''), reponse: 'Réponse : ' + (M.REPONSES[e.categorie] || ''), rebond: 'Mail revenu en erreur', email_corrige: 'Adresse corrigée', rdv: 'Rendez-vous fixé au ' + court(e.quand), proposition: 'Proposition envoyée', gagne: 'Contrat gagné', perdu: 'Sans suite', stop: 'Ne plus contacter', reporter: 'Reporté au ' + court(e.jusqu), reprendre: 'Suivi repris', note: 'Note' }[e.type] || e.type);
     h += `<h2>Notes et historique</h2><input id="note" aria-label="Ajouter une note" placeholder="Ajouter une note, puis Entrée" data-id="${esc(c.id)}"><ul class="journal">${ev.map(e => `<li><b>${esc(nomEvt(e))}</b> <span class="doux">${court(e.date)}${e.par === 'claude' ? ', noté par Claude' : ''}</span> <button class="lien" data-a="annuler" data-e="${esc(e.id)}">Annuler</button>${e.texte ? e.type === 'envoi' ? `<details><summary>${esc(e.objet || 'Voir le message')}</summary><p>${esc(e.texte)}</p></details>` : `<p>${esc(e.texte)}</p>` : ''}</li>`).join('')}</ul>`;
     if (c.source) h += `<p class="doux">Contact trouvé sur ${/^https?:/.test(c.source) ? `<a target="_blank" rel="noopener" href="${lien(c.source)}">${esc(c.source.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a>` : esc(c.source)}</p>`;
     return h;
   }
 
+  // --- Méthodes, pistes et feux verts ---
+  const controleTexte = k => k.remarques.length ? 'À revoir : ' + k.remarques.join(' ; ') + '.' : `Relecture : ${k.mots} mots, une question claire, pas de formule de démarchage.`;
+  const cartePiste = p => carte('piste:' + p.id, p.titre, K.nomMethode(p.methode), p.pourquoi, p.echeance ? court(p.echeance) : '', p.echeance && p.echeance <= M.plus(auj(), 7) ? 'vif' : '');
+  function vueMethodes() {
+    const l = K.pistes(etat, auj()), b = K.bilanMethodes(etat), n = k => l.ouvertes.filter(p => p.methode === k).length;
+    const g = { auto: 'Repérées par l\'outil', approche: 'À choisir sur la fiche d\'un contact', claude: 'Préparées par Claude', vous: 'À décider avec un partner' };
+    if (!S.sel && innerWidth > 900) S.sel = 'methode:effet_voisin';
+    return deux(`<h1>${Object.keys(K.METHODES).length} façons d'ouvrir une porte</h1><p class="doux">${l.ouvertes.length} occasion${l.ouvertes.length > 1 ? 's' : ''} prête${l.ouvertes.length > 1 ? 's' : ''}. Chaque envoi est compté par méthode, pour garder ce qui marche.</p>`,
+      Object.entries(g).map(([o, t]) => `<h2>${t}</h2>` + Object.entries(K.METHODES).filter(([, m]) => m.origine === o).map(([k, m]) => carte('methode:' + k, m.nom, b[k] ? `${b[k].contacts} contacté(s), ${b[k].reponses} réponse(s), ${b[k].rdv} rendez-vous` : 'Pas encore essayée', m.idee, b[k] && b[k].arreter ? 'À arrêter' : n(k) ? n(k) + (n(k) > 1 ? ' occasions' : ' occasion') : '', b[k] && b[k].arreter ? 'vif' : 'tiede')).join('')).join(''), panneau() || '<p class="vide">Choisissez une méthode.</p>');
+  }
+  function panMethode(k) {
+    const m = K.METHODES[k]; if (!m) return ''; const l = K.pistes(etat, auj()).ouvertes.filter(p => p.methode === k);
+    const prets = m.origine === 'approche' || k === 'mail' ? M.planDuJour(etat, auj()).actions.filter(a => M.preuve(suivi(a.c.id), auj()) && !(suivi(a.c.id) || {}).etape && (k === 'mail' || K.approchesDe(suivi(a.c.id)).some(x => x[0] === k))) : [];
+    return `<button class="retour" data-a="fermer">Retour</button><h1>${esc(m.nom)}</h1><p class="chapo">${esc(m.idee)}</p>${m.besoin ? `<div class="bloc semaine">Avant de commencer : ${esc(m.besoin)}.</div>` : ''}
+      <h2>Comment faire</h2><ol>${m.etapes.map(e => `<li>${esc(e)}</li>`).join('')}</ol><p class="doux">${esc(K.seuil(k))}</p>
+      ${l.length || prets.length ? `<h2>Prêtes à lancer</h2><div class="grilleCartes">${l.map(cartePiste).join('')}${prets.map(a => carte(a.c.id, `${a.c.prenom} ${a.c.nom}`, a.ent.nom, a.u.raison, '', '')).join('')}</div>` : `<p class="doux">Aucune occasion prête pour l'instant.${m.origine === 'claude' ? ' Claude en prépare chaque matin quand une source publique le permet.' : m.origine === 'approche' ? ' Il faut d\'abord un fait vérifié sur un contact.' : ''}</p>`}`;
+  }
+  const texteLibre = t => esc(t).split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+  function panPiste(id) {
+    const p = K.pistes(etat, auj()), x = [...p.ouvertes, ...p.closes].find(y => y.id === id); if (!x) return '';
+    const e = parId.get(x.entreprise), c = parId.get(x.contact), gens = c ? [c] : (x.personnes || []).map(i => parId.get(i)).filter(Boolean), v = (x.voisins || []).map(i => parId.get(i)).filter(Boolean), cible = e && !v.length ? e.ent.contacts.slice().sort((a, b) => (a.priorite || 2) - (b.priorite || 2)).slice(0, 4) : [];
+    const m = x.corps ? c || e ? M.remplir({ objet: x.objet || '', corps: x.corps }, etat, (c || e).ent, c ? c.c : { prenom: '[prénom]', nom: '' }, null, !!c) : { objet: x.objet || '', corps: x.corps } : null;
+    return `<button class="retour" data-a="fermer">Retour</button><p class="doux"><button class="lien" data-a="choisir" data-id="methode:${x.methode}">${esc(K.nomMethode(x.methode))}</button>${x.echeance ? ', échéance le ' + court(x.echeance) : ''}</p><h1>${esc(x.titre)}</h1><p class="chapo">${esc(x.pourquoi || '')}</p>
+      ${(x.faits || []).length ? `<ul class="faits">${x.faits.map(f => faitHtml(f.texte, f.source, f.date)).join('')}</ul>` : ''}
+      ${v.length ? `<h2>Entreprises concernées</h2><p class="doux">Demandez à chacune ce que ce mouvement change pour elle.</p><div class="grilleCartes">${v.map(y => carte(y.ent.id, y.ent.nom, y.ent.contacts.length + ' contacts', '', '', '')).join('')}</div>` : ''}
+      ${x.livrable ? `<h2>Page à relire avant envoi</h2><div class="bloc" id="livrable">${texteLibre(x.livrable)}</div>` : ''}
+      ${m ? `<h2>Message proposé</h2>${m.objet ? `<p><b>${esc(m.objet)}</b></p>` : ''}<div class="bloc">${texteLibre(m.corps)}</div>` : ''}
+      ${gens.length || cible.length ? `<h2>${gens.length ? 'À qui écrire' : 'Contacts possibles'}</h2><div class="grilleCartes">${gens.map(y => carte(y.c.id, `${y.c.prenom} ${y.c.nom}`, `${y.c.poste || ''}, ${y.ent.nom}`, '', '', '')).join('')}${cible.map(y => carte(y.id, `${y.prenom} ${y.nom}`, y.poste || '', '', '', '')).join('')}</div>` : ''}
+      ${K.METHODES[x.methode].besoin ? `<p class="doux">Avant tout envoi : ${esc(K.METHODES[x.methode].besoin)}.</p>` : ''}
+      <div class="barre">${x.livrable || m ? `<button class="principal" data-a="copierPiste" data-id="${esc(id)}">Copier le texte</button>` : ''}${x.etat && x.etat !== 'prete' ? `<button data-a="etatPiste" data-id="${esc(id)}" data-e="prete">Rouvrir</button>` : `<button data-a="etatPiste" data-id="${esc(id)}" data-e="faite">C'est fait</button><button data-a="etatPiste" data-id="${esc(id)}" data-e="ecartee">Écarter</button>`}</div>`;
+  }
+  function panFeux() {
+    const l = K.demandesFeuVert(etat, auj());
+    return `<button class="retour" data-a="fermer">Retour</button><h1>Demander les feux verts</h1><p class="chapo">Un message interne par practice, avec le fait qui justifie chaque entreprise. Notez ensuite la réponse ici.</p>
+      ${l.map(g => `<h2>${esc(g.p.nom)}${g.partners.length ? ' : ' + esc(g.partners.join(' ou ')) : ''}</h2><p><button class="principal" data-a="copierFeu" data-p="${esc(g.p.slug)}">Copier le message${g.partners[0] ? ' pour ' + esc(g.partners[0]) : ''}</button></p>
+        ${g.l.map(x => `<div class="ligneFeu"><div><b>${esc(x.e.nom)}</b>${x.demande ? ` <span class="puce">demandé le ${court(x.demande)}</span>` : ''}<p class="doux">${esc(x.a.texte)}</p></div><select data-compte="${esc(x.e.id)}" aria-label="Feu vert pour ${esc(x.e.nom)}">${Object.entries(M.COMPTES).map(([k, t]) => `<option value="${k}" ${M.compte(etat, x.e) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}`).join('') || '<p>Aucun feu vert en attente.</p>'}`;
+  }
+
   function vueResultats() {
-    const b = M.bilan(etat), ps = Object.values(b.parPractice), ok = ps.filter(p => p.gagnes).length, t = b.total, et = Object.entries(b.parEtape), pc = (x, y) => y ? Math.round(100 * x / y) + ' %' : '–';
+    const b = M.bilan(etat), bm = K.bilanMethodes(etat), ps = Object.values(b.parPractice), ok = ps.filter(p => p.gagnes).length, t = b.total, et = Object.entries(b.parEtape), pc = (x, y) => y ? Math.round(100 * x / y) + ' %' : '–';
     const etapes = [['Contactés', t.contactes], ['Réponses', t.reponses], ['Réponses positives', t.positives], ['Rendez-vous', t.rdv], ['Propositions', t.propositions], ['Contrats', t.gagnes]], max = Math.max(1, t.contactes);
     return `<div class="page"><h1>${ok} contrat${ok > 1 ? 's' : ''} sur ${ps.length} practices</h1><p class="doux">Objectif : un contrat dans chaque practice.</p>
       <div class="objectifs">${ps.map(p => `<div class="${p.gagnes ? 'fait' : ''}"><b>${esc(p.nom)}</b><span>${p.gagnes ? 'Contrat gagné' : p.propositions ? 'Proposition en cours' : p.rdv ? p.rdv + ' rendez-vous' : p.positives ? p.positives + ' réponse(s) positive(s)' : p.contactes ? p.contactes + ' contacté(s)' : 'Pas commencé'}</span></div>`).join('')}</div>
       <h2>Du premier message au contrat</h2><div class="entonnoir">${etapes.map(([n, v]) => `<span>${n}</span><i data-l="${Math.round(100 * v / max)}"></i><b>${v}</b>`).join('')}</div>
       <h2>Par practice</h2><div class="scroll"><table><tr><th>Practice</th><th>Contactés</th><th>Réponses</th><th>Taux</th><th>Rendez-vous</th><th>Contrats</th></tr>${ps.map(x => `<tr><td>${esc(x.nom)}</td><td>${x.contactes} / ${x.contacts}</td><td>${x.reponses}</td><td>${pc(x.reponses, x.contactes)}</td><td>${x.rdv}</td><td>${x.gagnes}</td></tr>`).join('')}</table></div>
       ${et.length ? `<h2>Quel message fait répondre</h2><p>${et.map(([n, v]) => `Après ${n} message${n > 1 ? 's' : ''} : ${v} réponse${v > 1 ? 's' : ''}`).join('. ')}.</p>` : ''}
+      ${Object.keys(bm).length ? `<h2>Par méthode</h2><div class="scroll"><table><tr><th>Méthode</th><th>Contactés</th><th>Réponses</th><th>Taux</th><th>Rendez-vous</th><th>Contrats</th></tr>${Object.entries(bm).sort((x, y) => y[1].contacts - x[1].contacts).map(([k, x]) => `<tr><td>${esc(K.nomMethode(k))}${x.arreter ? ' <span class="puce vif">À arrêter</span>' : ''}</td><td>${x.contacts}</td><td>${x.reponses}</td><td>${pc(x.reponses, x.contacts)}</td><td>${x.rdv}</td><td>${x.gagnes}</td></tr>`).join('')}</table></div>` : ''}
       <p class="rang"><button data-a="csv">Exporter tous les contacts (CSV)</button></p></div>`;
   }
   function vueReglages() {
@@ -235,8 +289,8 @@
     const t = e.target, id = t.dataset.id;
     if (t.id === 'corps' || t.id === 'objet') {
       const x = parId.get(id), a = etapeDe(x.ent, x.c);
-      const b = S.brouillons[id] = { objet: $('#objet') ? $('#objet').value : '', corps: $('#corps').value }; majLiens(id);
-      enAttente.set(id, { ...b, canal: a.canal }); clearTimeout(minuteurBrouillon); minuteurBrouillon = setTimeout(viderBrouillons, 2500);
+      const k = $('#controle'); const b = S.brouillons[id] = { objet: $('#objet') ? $('#objet').value : '', corps: $('#corps').value }; majLiens(id); if (k) k.textContent = controleTexte(K.controler(b));
+      enAttente.set(id, { ...b, canal: a.canal, ...(a.approche ? { approche: a.approche } : {}) }); clearTimeout(minuteurBrouillon); minuteurBrouillon = setTimeout(viderBrouillons, 2500);
     } else if (t.id === 'adresse') majLiens(id);
     if (t.id === 'corps') ajuster();
     if (t.id === 'corps' || t.id === 'objet' || t.id === 'adresse') return;
@@ -244,7 +298,11 @@
   });
   app.addEventListener('change', e => {
     const t = e.target;
-    if (t.dataset.compte) changerCompte([t.dataset.compte], t.value);
+    if (t.dataset.approche) {
+      const id = t.dataset.approche, x = parId.get(id), k = t.value, d = { ...(suivi(id) || M.vide()), maj: Date.now() }; viderBrouillons(); delete S.brouillons[id]; delete d.brouillon;
+      if (k !== 'mail') d.brouillon = { ...K.texteApproche(k, etat, x.ent, x.c, d), canal: K.APPROCHES[k].canal, approche: k };
+      S.ouvert = null; sauver(id, d); rendre();
+    } else if (t.dataset.compte) changerCompte([t.dataset.compte], t.value);
     else if (t.dataset.f) { S[t.dataset.f] = t.value; S.max = 60; rendre(); }
     else if (t.id === 'adresse' && t.value.trim() && t.checkValidity()) {
       const id = t.dataset.id, x = parId.get(id), v = t.value.trim(); if (v === M.email(x.ent, x.c, suivi(id)).adresse) return;
@@ -280,12 +338,13 @@
   let ordreAvant = [];
   const listeJour = () => { const p = M.planDuJour(etat, auj()); return { maintenant: p.actions, semaine: p.semaine, plus_tard: p.plusTard }[S.quand]; }, ordre = () => listeJour().map(x => x.c.id);
   document.addEventListener('click', async e => {
+    if (e.target.closest('[data-appel]')) { S.ouvert = S.sel; setTimeout(rendre, 300); return; }
     const o = e.target.closest('[data-ouvre]');
     if (o) { if (o.getAttribute('href') === '#') { e.preventDefault(); $('#adresse').focus(); return toast('Indiquez d\'abord une adresse'); } if (M.manques({ objet: $('#objet').value, corps: $('#corps').value }).length) { e.preventDefault(); return toast('Il reste des éléments à compléter'); } viderBrouillons(); S.ouvert = S.sel; setTimeout(rendre, 50); return; }
     const b = e.target.closest('[data-a]'); if (!b) return;
     const a = b.dataset.a, id = S.sel; viderBrouillons();
     if (a === 'vue') { S.vue = b.dataset.v; S.sel = null; S.garder = false; S.ouvert = null; S.q = ''; S.max = 60; rendre(); scrollTo(0, 0); }
-    else if (a === 'choisir' || a === 'fiche') { S.sel = b.dataset.id; const x = parId.get(S.sel); S.ouvert = null; if (!x.c && S.vue !== 'entreprises') { S.vue = 'entreprises'; } rendre(); $('.panneau').scrollTop = 0; if (innerWidth <= 900) scrollTo(0, 0); }
+    else if (a === 'choisir' || a === 'fiche') { S.sel = b.dataset.id; const x = parId.get(S.sel); S.ouvert = null; if (x && !x.c && S.vue !== 'entreprises') { S.vue = 'entreprises'; } rendre(); $('.panneau').scrollTop = 0; if (innerWidth <= 900) scrollTo(0, 0); }
     else if (a === 'quand') { S.quand = b.dataset.q; S.sel = null; S.max = 60; rendre(); }
     else if (a === 'compte') { ordreAvant = ordre(); changerCompte([parId.get(id).ent.id], b.dataset.e); if (b.dataset.e !== 'libre' && S.vue === 'jour') suivant(id); }
     else if (a === 'toutLibre') changerCompte(listeEnt().filter(e => M.compte(etat, e) === 'a_demander').map(e => e.id), 'libre');
@@ -298,11 +357,16 @@
     else if (a === 'fermer') { S.sel = null; S.ouvert = null; rendre(); }
     else if (a === 'plus') { S.max += 200; rendre(); }
     else if (a === 'recharger') recharger();
-    else if (a === 'copier') { if (b.dataset.puis) { const x = parId.get(id); open(M.linkedin(x.ent, x.c).url, '_blank', 'noopener'); S.ouvert = id; setTimeout(rendre, 400); } try { await navigator.clipboard.writeText($('#corps').value); toast('Message copié'); } catch (x) { $('#corps').select(); toast('Sélectionné : copiez avec Ctrl ou Cmd + C'); } }
+    else if (a === 'feux') { S.vue = 'jour'; S.quand = 'maintenant'; S.sel = 'feux'; rendre(); $('.panneau').scrollTop = 0; if (innerWidth <= 900) scrollTo(0, 0); }
+    else if (a === 'etatPiste') { const k = b.dataset.id, av = etat.pistes[k], p = K.pistes(etat, auj()), x = [...p.ouvertes, ...p.closes].find(y => y.id === k), ecr = v => { etat.pistes[k] = v; depot.enregistrer('suivi/pistes.json', k, v); }; ecr({ ...x, etat: b.dataset.e, le: auj(), maj: Date.now() }); S.sel = null; rendre(); toast({ faite: 'Marquée comme faite', ecartee: 'Écartée', prete: 'Rouverte' }[b.dataset.e], () => { ecr(av || { ...x, etat: 'prete', maj: Date.now() }); rendre(); }); }
+    else if (a === 'copierPiste') { const p = K.pistes(etat, auj()), x = [...p.ouvertes, ...p.closes].find(y => y.id === b.dataset.id), c = parId.get(x.contact || x.entreprise); await copier([x.livrable, x.corps && (c ? M.remplir({ objet: '', corps: x.corps }, etat, c.ent, c.c || { prenom: '[prénom]', nom: '' }, null, !!c.c).corps : x.corps)].filter(Boolean).join('\n\n'), 'Texte copié'); }
+    else if (a === 'copierFeu') { const g = K.demandesFeuVert(etat, auj()).find(y => y.p.slug === b.dataset.p); if (await copier(K.messageFeuVert(g, etat.config), 'Message copié : envoyez-le à ' + (g.partners[0] || 'un partner'))) { for (const y of g.l) { const v = { ...(etat.comptes[y.e.id] || {}), etat: 'a_demander', demande: auj(), le: auj() }; etat.comptes[y.e.id] = v; depot.enregistrer('suivi/comptes.json', y.e.id, v); } const h = $('.panneau').scrollTop; rendre(); $('.panneau').scrollTop = h; } }
+    else if (a === 'copier') { if (b.dataset.ouvrir) { S.ouvert = id; setTimeout(rendre, 400); } if (b.dataset.puis) { const x = parId.get(id); open(M.linkedin(x.ent, x.c).url, '_blank', 'noopener'); S.ouvert = id; setTimeout(rendre, 400); } try { await navigator.clipboard.writeText($('#corps').value); toast('Message copié'); } catch (x) { $('#corps').select(); toast('Sélectionné : copiez avec Ctrl ou Cmd + C'); } }
     else if (a === 'envoye') {
       const m = { objet: $('#objet') ? $('#objet').value : '', corps: $('#corps').value }, mq = M.manques(m); if (mq.length) return toast('À compléter : ' + mq.join(', '));
       ordreAvant = ordre(); S.ouvert = null;
-      noter(id, { type: 'envoi', canal: b.dataset.canal, objet: m.objet, texte: m.corps }, 'Envoi noté'); const d = { ...suivi(id) }; delete d.gmail; sauver(id, d); suivant(id);
+      const d0 = suivi(id) || {}, meth = K.METHODES[approcheDe(id)] && !d0.etape ? approcheDe(id) === 'mail' ? (d0.angle || {}).methode || 'mail' : approcheDe(id) : null;
+      noter(id, { type: 'envoi', canal: b.dataset.canal, objet: m.objet, texte: m.corps, ...(meth ? { methode: meth } : {}) }, 'Envoi noté'); const d = { ...suivi(id) }; delete d.gmail; sauver(id, d); suivant(id);
     } else if (a === 'modele') { delete S.brouillons[id]; const d = { ...(suivi(id) || M.vide()), maj: Date.now() }; delete d.brouillon; sauver(id, d); rendre(); }
     else if (a === 'reponse') { const c = b.dataset.c; if (c === 'absent' || c === 'plus_tard') saisir(c, 'Recontacter le', 'date'); else { noter(id, { type: 'reponse', categorie: c, ...texteNote() }, 'Réponse enregistrée'); rendre(); } }
     else if (a === 'demander') saisir(b.dataset.t, b.dataset.t === 'rdv' ? 'Date et heure' : 'Reporter au', b.dataset.t === 'rdv' ? 'datetime-local' : 'date');
@@ -311,6 +375,7 @@
     else if (a === 'deconnecter') { await depot.vider(); if (depot.enAttente()) return toast('Des modifications ne sont pas enregistrées'); garder('prospection.jeton', null); try { await caches.delete('prospection'); } catch (x) {} connexion(); }
     else if (a === 'csv') exporter();
   });
+  async function copier(t, ok) { try { await navigator.clipboard.writeText(t); toast(ok); return true; } catch (x) { toast('Copie refusée par le navigateur'); return false; } }
   function saisir(t, l, type) { $('#saisie').innerHTML = `<form id="saisieDate" class="bloc" data-t="${t}"><label>${l}<input name="quand" type="${type}" ${type === 'date' ? `min="${M.plus(auj(), 1)}"` : ''} required></label><p><button class="principal">Enregistrer</button></p></form>`; $('#saisie input').focus(); }
   function exporter() {
     // Un tableur exécute une cellule qui commence par = + - @ : on la neutralise.

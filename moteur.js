@@ -9,7 +9,7 @@
     absent: 'Absent du bureau', non: 'Non', stop: 'Ne plus me contacter',
   };
   const CONFIG = {
-    frequence_veille: 'jour', feu_vert: true, nom: '', fonction: '', telephone: '', email: '', agenda: '', cabinet: '',
+    frequence_veille: 'jour', feu_vert: true, preuve: true, nom: '', fonction: '', telephone: '', email: '', agenda: '', cabinet: '',
     messagerie: 'gmail', nouveaux_par_jour: 10, max_par_entreprise: 2,
     // delai = jours ouvrés après l'étape précédente
     sequence: [
@@ -128,10 +128,18 @@
     const cfg = etat.config, mission = (ent.missions || [])[0];
     let m = cfg.modeles[nomModele] || CONFIG.modeles[nomModele];
     if (nomModele === 'premier') m = ecritParClaude(doc) || composer(etat, ent, c);
+    if (nomModele === 'linkedin' && ecritParClaude(doc) && !actifs(doc).some(e => e.type === 'envoi')) m = messageCourt(doc);
     const envois = actifs(doc).filter(e => e.type === 'envoi' && e.objet), prec = envois.length ? envois[0].objet.replace(/^(re\s*:\s*)+/i, '') : ent.nom;
     return remplir(m, etat, ent, c, prec, nomModele === 'premier');
   }
+  // Preuve : un fait daté de moins de 90 jours avec sa source, et une question. Sans elle, pas de premier message proposé.
+  const preuve = (doc, jour) => { const a = doc && doc.angle; return !!(a && a.corps && a.corps.includes('?') && (a.faits || []).some(f => /^https:/.test(f.source || '') && f.date && ecart(f.date.length === 7 ? f.date + '-28' : f.date, jour || depuisMs(Date.now())) <= 90)); };
   const ecritParClaude = doc => doc && doc.angle && doc.angle.corps ? { objet: doc.angle.objet, corps: doc.angle.corps } : null;
+  // Le mail de Claude, sans salutation ni signature : sert de base aux messages courts.
+  const paragraphes = d => (d && d.angle && d.angle.corps || '').split(/\n\s*\n/).filter(p => p.trim() && !/^\s*(bonjour|dear|hello)\b[^.?!]*$/i.test(p) && !/\{signature\}/.test(p));
+  const accroche = d => paragraphes(d)[0] || '';
+  const question = d => { const p = paragraphes(d).filter(x => x.includes('?')).pop() || ''; return (p.match(/[^.?!\n]*\?/g) || ['']).pop().trim(); };
+  const messageCourt = d => ({ objet: '', corps: `Bonjour {prenom}, ${accroche(d)} ${question(d)}\n\n{nom_expediteur}, {cabinet}` });
   function remplir(m, etat, ent, c, prec, premier) {
     const cfg = etat.config, mission = (ent.missions || [])[0];
     const titre = mission ? mission.titre.charAt(0).toLowerCase() + mission.titre.slice(1) : 'vos enjeux de prix et de croissance';
@@ -263,7 +271,7 @@
     return r;
   }
   // Feu vert : avant d'écrire, savoir si l'entreprise est libre ou déjà suivie par quelqu'un du cabinet.
-  const COMPTES = { a_demander: 'Feu vert à demander', libre: 'Libre', suivi: 'Déjà suivie par un collègue', interdit: 'Ne pas contacter' };
+  const COMPTES = { a_demander: 'Accord à demander', libre: 'Libre', suivi: 'Déjà suivie par un collègue', interdit: 'Ne pas contacter' };
   const compte = (etat, ent) => ((etat.comptes || {})[ent.id] || {}).etat || (etat.config.feu_vert ? 'a_demander' : 'libre');
   function planDuJour(etat, jour) {
     etat.jour = jour;
@@ -298,7 +306,7 @@
           actions.push({ type: 'opportunite', titre: 'Actualité : relancer sans attendre', modele: canal === 'email' ? 'relance' : 'linkedin', canal, ent, c, mail, retard: 0, score: score(ent, c, mail) + 100, u: urgence(etat, ent, c, jour) });
         } else if (st === 'a_contacter' && !(d && d.prochaine > jour) && !ee.engagee && !bloque && !gagnees.has(ent.practice)
           && ee.enCours < (ee.formatConfirme ? cfg.max_par_entreprise : 1) && ee.dernierNouveau !== jour && !(ee.rebonds >= 2 && !ee.formatConfirme)) {
-          const u = urgence(etat, ent, c, jour), s = score(ent, c, mail) + (u.niveau === 'maintenant' ? 300 : u.niveau === 'semaine' ? 40 + u.valeur * 2 : 0) - (u.verifie && u.niveau === 'plus_tard' ? 200 : 0);
+          const u = urgence(etat, ent, c, jour), s = score(ent, c, mail) + (u.niveau === 'maintenant' ? 300 : u.niveau === 'semaine' ? 40 + u.valeur * 2 : 0) - (u.verifie && u.niveau === 'plus_tard' ? 200 : 0) + (cfg.preuve && u.niveau !== 'plus_tard' && preuve(d, jour) ? 150 : 0);
           if (!meilleur || s > meilleur.score) meilleur = { type: 'nouveau', titre: mail.adresse ? 'Premier mail' : 'Premier contact LinkedIn', modele: mail.adresse ? 'premier' : 'linkedin', canal: mail.adresse ? 'email' : 'linkedin', ent, c, mail, retard: 0, score: s, u };
         }
       }
@@ -308,14 +316,15 @@
     let reste = Math.max(0, cfg.nouveaux_par_jour - dejaNouveaux);
     // Les opportunités vérifiées passent d'abord, tous secteurs confondus et hors quota.
     const tous = Object.values(candidats).flat(), attente = [];
-    for (const x of tous) if (x.u.niveau === 'maintenant') { actions.push({ ...x, type: 'opportunite', titre: 'Opportunité : ' + x.titre.toLowerCase() }); reste--; }
-    const files = Object.values(candidats).map(f => f.filter(x => x.u.niveau !== 'maintenant' && !(x.u.verifie && x.u.niveau === 'plus_tard'))); files.forEach(f => f.sort((a, b) => b.score - a.score || (a.c.id < b.c.id ? -1 : 1)));
+    const prouve = x => !cfg.preuve || preuve(etat.suivi[x.c.id], jour);
+    for (const x of tous) if (x.u.niveau === 'maintenant' && prouve(x)) { actions.push({ ...x, type: 'opportunite', titre: 'Opportunité : ' + x.titre.toLowerCase() }); reste--; }
+    const files = Object.values(candidats).map(f => f.filter(x => prouve(x) && x.u.niveau !== 'maintenant' && !(x.u.verifie && x.u.niveau === 'plus_tard'))); files.forEach(f => f.sort((a, b) => b.score - a.score || (a.c.id < b.c.id ? -1 : 1)));
     // La practice qui commence change chaque jour, sinon un petit quota servirait toujours les mêmes.
     const decal = files.length ? Math.floor(versMs(jour) / J) % files.length : 0;
     const tour = files.slice(decal).concat(files.slice(0, decal));
     if (ouvre(jour)) while (reste > 0 && tour.some(f => f.length)) for (const f of tour) if (f.length && reste > 0) { actions.push(f.shift()); reste--; }
     const pris = new Set(actions.map(a => a.ent.id)); for (const x of tous) if (!pris.has(x.ent.id)) attente.push(x);
-    const semaine = attente.filter(x => x.u.niveau === 'semaine').sort((a, b) => b.score - a.score), plusTard = attente.filter(x => x.u.niveau === 'plus_tard').sort((a, b) => b.score - a.score);
+    const semaine = attente.filter(x => x.u.niveau !== 'plus_tard').sort((a, b) => b.score - a.score), plusTard = attente.filter(x => x.u.niveau === 'plus_tard').sort((a, b) => b.score - a.score);
     const ordre = { reponse: 0, rdv: 1, opportunite: 2, proposition: 3, relance: 4, nouveau: 5 };
     actions.sort((a, b) => ordre[a.type] - ordre[b.type] || (a.type === 'nouveau' ? 0 : b.retard - a.retard || b.score - a.score));
     return { jour, ouvre: ouvre(jour), actions, alertes, dejaNouveaux, semaine, plusTard };
@@ -362,5 +371,5 @@
   }
   const configurer = c => Object.assign({}, CONFIG, c || {}, { modeles: Object.assign({}, CONFIG.modeles, c && c.modeles) });
 
-  g.Moteur = { STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
+  g.Moteur = { STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, preuve, paragraphes, accroche, question, messageCourt, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
 })(globalThis);

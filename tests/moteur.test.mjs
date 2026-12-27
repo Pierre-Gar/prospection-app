@@ -1,5 +1,5 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import '../moteur.js';
-const M = globalThis.Moteur, cfg = M.configurer({ nom: 'Test', cabinet: 'Cab', nouveaux_par_jour: 4, feu_vert: false });
+import test from 'node:test'; import assert from 'node:assert/strict'; import '../moteur.js'; import '../methodes.js';
+const M = globalThis.Moteur, cfg = M.configurer({ nom: 'Test', cabinet: 'Cab', nouveaux_par_jour: 4, feu_vert: false, preuve: false });
 const ent = (practice, nom, n, x = {}) => M.preparer({ nom, email_format: '{prenom}.{nom}@' + M.slug(nom) + '.fr', missions: [{ titre: 'Prix' }], ...x,
   contacts: Array.from({ length: n }, (_, i) => ({ prenom: 'Jean-Noël', nom: `D'Été ${'abcdefghij'[i]}`, niveau: 'comex', source: 'https://x.fr' })) }, practice, nom).ent;
 const etat = (...e) => ({ config: cfg, practices: [], entreprises: e, suivi: {} });
@@ -111,9 +111,36 @@ test('fréquence de la veille', () => {
 });
 
 test('feu vert : demandé par défaut ; une entreprise suivie ou interdite sort du plan', () => {
-  const e = ent('a', 'A1', 2), s = etat(e); s.config = M.configurer({ nom: 'T', cabinet: 'C' }); assert.equal(M.compte(s, e), 'a_demander'); assert.equal(M.planDuJour(s, '2027-01-05').actions.length, 1);
+  const e = ent('a', 'A1', 2), s = etat(e); s.config = M.configurer({ nom: 'T', cabinet: 'C', preuve: false }); assert.equal(M.compte(s, e), 'a_demander'); assert.equal(M.planDuJour(s, '2027-01-05').actions.length, 1);
   for (const x of ['suivi', 'interdit']) { s.comptes = { [e.id]: { etat: x } }; assert.equal(M.planDuJour(s, '2027-01-05').actions.length, 0); }
 });
 test('une adresse estimée n\'est pas conservée, une adresse publiée oui', () => {
   const p = st => M.preparer({ nom: 'X', email_format: '{prenom}.{nom}@x.fr', contacts: [{ prenom: 'A', nom: 'B', email: 'a.b@x.fr', email_statut: st, source: 's' }] }, 'p', 'x').ent.contacts[0].email; assert.equal(p('estime'), null); assert.equal(p('verifie'), 'a.b@x.fr');
+});
+
+const K = globalThis.Methodes, analyse = (urgence, x = {}) => angle(urgence, '2027-01-04', { faits: [{ texte: 'Achat de B', source: 'https://x.fr/a', date: '2027-01-03' }], corps: 'Bonjour {prenom},\n\nVous achetez B.\n\nQuels prix garder ?\n\n{signature}', ...x });
+test('sans fait daté, sourcé et question, aucun premier message n\'est proposé', () => {
+  const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0]; s.config = M.configurer({ nom: 'T', cabinet: 'C' }); const n = () => M.planDuJour(s, '2027-01-05').actions.length;
+  assert.equal(n(), 0); s.suivi[c.id] = { ...M.vide(), angle: analyse('semaine') }; assert.equal(n(), 1);
+  for (const x of [{ faits: [] }, { corps: 'Sans question. {signature}' }, { faits: [{ texte: 'Vieux', source: 'https://x.fr', date: '2026-06-01' }] }]) { s.suivi[c.id].angle = analyse('semaine', x); assert.equal(n(), 0); }
+});
+test('approches : partent du fait vérifié, calcul du 1 % exact, opposition seulement par mail', () => {
+  const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0], d = { ...M.vide(), angle: analyse('maintenant', { date: new Date().toISOString().slice(0, 10), faits: [{ texte: 'x', source: 'https://x.fr', date: new Date().toISOString().slice(0, 10) }] }) };
+  assert.ok(!K.approchesDe(d).some(x => x[0] === 'un_pourcent')); d.angle.ca = { meur: 2500, annee: 2025 }; assert.ok(K.approchesDe(d).some(x => x[0] === 'un_pourcent'));
+  const t = k => K.texteApproche(k, s, e, c, d).corps; assert.match(t('un_pourcent'), /2,5 milliards d'euros en 2025/); assert.match(t('un_pourcent'), /environ 25 millions/);
+  for (const k of Object.keys(K.APPROCHES)) { assert.ok(!/undefined|null|\{\w+\}/.test(t(k)), k + t(k)); assert.equal(t(k).includes('répondez « stop »'), K.APPROCHES[k].canal === 'email', k); }
+});
+test('pistes : résultats, fonds, voisins ; entreprise interdite exclue ; état conservé', () => {
+  const a = ent('a', 'A1', 1, { secteur: 'S' }), b = ent('a', 'A2', 1, { secteur: 'S' }), f = ent('pe', 'F', 1), s = etat(a, b, f); s.suivi[a.contacts[0].id] = { ...M.vide(), angle: analyse('maintenant') };
+  s.evenements = [{ date: '2027-02-18', fiches: [a.id], texte: 'Résultats', source: 'https://x.fr' }]; s.liens = [{ fonds: f.id, societe: 'Z', practice: 'a', source: 'https://x.fr' }];
+  const l = () => K.pistes(s, '2027-01-05').ouvertes.map(p => p.methode).sort(); assert.deepEqual(l(), ['cle_fonds', 'effet_voisin', 'lendemain']); assert.equal(K.pistes(s, '2027-01-05').aPreparer.length, 0); assert.equal(K.pistes(s, '2027-02-15').aPreparer.length, 1);
+  s.comptes = { [a.id]: { etat: 'interdit' } }; assert.deepEqual(l(), ['cle_fonds']); s.pistes = { ['auto--fonds--' + f.id]: { etat: 'faite' } }; assert.deepEqual(l(), []);
+});
+test('bilan par méthode et seuil d\'arrêt', () => {
+  const e = ent('a', 'A1', 10), s = etat(e); for (const c of e.contacts) faire(s, c, { ...envoi('2027-01-05'), methode: 'cle_fonds' });
+  assert.equal(K.bilanMethodes(s).cle_fonds.arreter, true); faire(s, e.contacts[0], { type: 'rdv', date: '2027-01-06', quand: '2027-01-08T10:00' }); assert.equal(K.bilanMethodes(s).cle_fonds.arreter, false);
+});
+test('feux verts : un message par practice, seulement les entreprises qui ont une raison', () => {
+  const a = ent('a', 'A1', 1), b = ent('a', 'A2', 1), s = etat(a, b); s.config = M.configurer({ nom: 'T', cabinet: 'C' }); s.practices = [{ slug: 'a', nom: 'A', partners: ['Ada Un'] }]; s.suivi[a.contacts[0].id] = { ...M.vide(), angle: analyse('maintenant') };
+  const g = K.demandesFeuVert(s, '2027-01-05'); assert.equal(g.length, 1); assert.equal(g[0].l.length, 1); assert.match(K.messageFeuVert(g[0], s.config), /Bonjour Ada,[\s\S]*A1/); s.comptes = { [a.id]: { etat: 'libre' } }; assert.equal(K.demandesFeuVert(s, '2027-01-05').length, 0);
 });

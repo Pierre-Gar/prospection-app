@@ -35,8 +35,8 @@
       return { practices, entreprises: Object.values(lus).flat(), ...await this.chargerSuivi() };
     }
     async chargerSuivi() {
-      const fs = [...await this.dossier('suivi'), ...await this.dossier('veille')].filter(f => f.name.endsWith('.json')), r = { suivi: {}, config: {}, ajouts: {}, sources: {}, comptes: {}, veille: {}, etatVeille: {} };
-      const cle = { 'config.json': 'config', 'ajouts.json': 'ajouts', 'sources.json': 'sources', 'comptes.json': 'comptes', 'signaux.json': 'veille', 'etat.json': 'etatVeille' };
+      const fs = [...await this.dossier('suivi'), ...await this.dossier('veille')].filter(f => f.name.endsWith('.json')), r = { suivi: {}, config: {}, ajouts: {}, sources: {}, comptes: {}, veille: {}, etatVeille: {}, pistes: {}, reperes: {} };
+      const cle = { 'config.json': 'config', 'ajouts.json': 'ajouts', 'sources.json': 'sources', 'comptes.json': 'comptes', 'signaux.json': 'veille', 'etat.json': 'etatVeille', 'pistes.json': 'pistes', 'reperes.json': 'reperes' };
       await Promise.all(fs.map(async f => { if (f.name === 'demande.json') return; const d = await this.blob(f.sha); if (cle[f.name]) r[cle[f.name]] = d; else Object.assign(r.suivi, d); }));
       return r;
     }
@@ -64,7 +64,7 @@
     async ecrireFichier(chemin, lot) {
       for (let essai = 0; ; essai++) {
         const { sha, donnees } = await this.lire(chemin), d = donnees || {};
-        for (const [k, v] of lot) d[k] = /^suivi\/(config|ajouts|sources|comptes)\.json$|^veille\//.test(chemin) ? v : M.fusionner(v, d[k], this.config || M.CONFIG);
+        for (const [k, v] of lot) d[k] = /^suivi\/(config|ajouts|sources|comptes|pistes)\.json$|^veille\//.test(chemin) ? v : M.fusionner(v, d[k], this.config || M.CONFIG);
         try {
           await this.appel('/contents/' + chemin, { method: 'PUT', body: JSON.stringify({ message: 'Suivi : ' + lot.size + ' mise(s) à jour', content: b64(JSON.stringify(d, null, 1)), ...(sha ? { sha } : {}) }) });
           return;

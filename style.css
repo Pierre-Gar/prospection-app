@@ -71,3 +71,6 @@ header:not([hidden])~main{margin:0 0 60px}nav{flex-direction:row;gap:0}nav butto
 .deux{display:block;height:auto}.liste,.panneau{overflow:visible;border:0}.deux.ouvert .liste{display:none}.deux:not(.ouvert) .panneau{display:none}.panneau{min-height:100dvh;padding-top:16px}.retour{display:inline-flex}
 .barre{bottom:54px}#toast{bottom:70px}.liens .bouton{padding-inline:12px}}
 .barre.feu p{flex-basis:100%;margin:0}
+.ligneFeu{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:8px 16px;align-items:start;border-top:1px solid var(--trait);padding:12px 0}.ligneFeu p{margin:2px 0}
+.champ select{border:0;margin:0;padding-inline:0;background:none;font-weight:500}
+@media(max-width:900px){.ligneFeu{grid-template-columns:1fr}nav button{font-size:13px;padding:0 1px}}
