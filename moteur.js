@@ -18,14 +18,14 @@
       { canal: 'linkedin', delai: 4, modele: 'linkedin' },
       { canal: 'email', delai: 7, modele: 'dernier' },
     ],
-    // Le ton : professionnel et simple. Une personne junior qui prend l'initiative, le dit une fois, et pose une vraie question.
-    presentation: 'Je suis consultant junior chez {cabinet}, cabinet de conseil spécialisé dans les prix et la croissance.',
+    // Le modèle choisi par Pierre : une analyse déjà faite, son constat, ce qu'il suggère, puis un rendez-vous. Jamais de demande d'avis.
+    presentation: 'Cette analyse est une initiative personnelle, que j\'ai menée en tant que consultant junior chez {cabinet}. J\'aimerais vous en présenter les résultats, ainsi que notre approche du revenue growth management : prix, offre, promotions et canaux de vente.',
     modeles: {
-      premier: { objet: '{entreprise} : demande d\'échange', corps: 'Bonjour {appel},\n\n{presentation} Je vous contacte de ma propre initiative, car j\'aimerais mieux comprendre comment ces sujets sont traités chez {entreprise}.\n\nAuriez-vous 15 minutes à m\'accorder, par téléphone ou dans vos bureaux ? Cet échange ne vous engagerait à rien.\n\nBien cordialement,\n{signature}' },
-      relance: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {appel},\n\nJe reviens vers vous au sujet de mon précédent message.\n\nUn échange de 15 minutes me serait très utile pour comprendre votre point de vue. Si une autre personne suit ce sujet chez {entreprise}, pourriez-vous m\'indiquer son nom ?\n\nBien cordialement,\n{signature}' },
-      linkedin: { objet: '', corps: 'Bonjour {appel}, je vous ai écrit par mail il y a quelques jours. Je suis consultant junior chez {cabinet} et j\'aimerais connaître votre point de vue sur les sujets de prix chez {entreprise}. Seriez-vous disponible pour un échange de 15 minutes ?\n\nBien cordialement,\n{nom_expediteur}' },
-      dernier: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {appel},\n\nJe n\'ai pas eu de retour de votre part et je ne vous solliciterai pas davantage à ce sujet.\n\nSi un échange vous paraissait utile plus tard, vous pouvez me répondre directement ici. Je m\'adapterai à vos disponibilités.\n\nBien cordialement,\n{signature}' },
-      reponse: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {appel},\n\nMerci beaucoup pour votre réponse.\n\n{invitation}\n\nJe vous enverrai mes questions la veille, pour que l\'échange vous soit utile aussi.\n\nBien cordialement,\n{signature}' },
+      premier: { objet: '{entreprise} : [sujet de l\'analyse]', corps: 'Bonjour {appel},\n\nJ\'ai analysé [sujet de l\'analyse]. J\'y observe que [constat chiffré], ce qui suggère [conséquence pour les revenus].\n\n{presentation}\n\nUne rencontre de 20 minutes avant [échéance] vous permettrait de [utilité pour la personne].\n\nBien cordialement,\n{signature}' },
+      relance: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {appel},\n\nJe reviens vers vous au sujet de l\'analyse que je vous ai proposée.\n\nJe peux vous en présenter les résultats en 20 minutes, dans vos bureaux ou par téléphone, à la date qui vous convient.\n\nBien cordialement,\n{signature}' },
+      linkedin: { objet: '', corps: 'Bonjour {appel}, je vous ai écrit par mail il y a quelques jours au sujet d\'une analyse que j\'ai menée en tant que consultant junior chez {cabinet}. Je peux vous en présenter les résultats en 20 minutes, à la date qui vous convient.\n\nBien cordialement,\n{nom_expediteur}' },
+      dernier: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {appel},\n\nSans retour de votre part, je ne vous solliciterai pas davantage au sujet de cette analyse.\n\nLes résultats restent à votre disposition. Il vous suffit de répondre à ce message pour que je vous les présente en 20 minutes.\n\nBien cordialement,\n{signature}' },
+      reponse: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {appel},\n\nMerci pour votre réponse.\n\n{invitation}\n\nJe vous présenterai les résultats de l\'analyse, puis ce que nous pourrions apporter à {entreprise}.\n\nBien cordialement,\n{signature}' },
     },
     mention: 'Vos coordonnées professionnelles proviennent de sources publiques. Si vous ne souhaitez plus que je vous écrive, répondez simplement « stop ».',
   };
@@ -135,14 +135,18 @@
     const envois = actifs(doc).filter(e => e.type === 'envoi' && e.objet), prec = envois.length ? envois[0].objet.replace(/^(re\s*:\s*)+/i, '') : ent.nom;
     return remplir(m, etat, ent, c, prec, nomModele === 'premier');
   }
-  // Preuve : un fait daté de moins de 90 jours avec sa source, et une question. Sans elle, pas de premier message proposé.
-  const preuve = (doc, jour) => { const a = doc && doc.angle; return !!(a && a.corps && a.corps.includes('?') && (a.faits || []).some(f => /^https:/.test(f.source || '') && f.date && ecart(f.date.length === 7 ? f.date + '-28' : f.date, jour || depuisMs(Date.now())) <= 90)); };
+  // Preuve : un mail écrit, avec une échéance à venir ou un fait de moins de 90 jours, et sa source. Sans elle, pas de premier message proposé.
+  const preuve = (doc, jour) => { const a = doc && doc.angle, j = jour || depuisMs(Date.now()); return !!(a && a.corps && ((a.echeance && a.echeance.date >= j && /^https:/.test(a.echeance.source || '')) || (a.faits || []).some(f => /^https:/.test(f.source || '') && f.date && ecart(f.date.length === 7 ? f.date + '-28' : f.date, j) <= 90))); };
   const ecritParClaude = doc => doc && doc.angle && doc.angle.corps ? { objet: doc.angle.objet, corps: doc.angle.corps } : null;
   // Le mail de Claude, sans salutation ni signature : sert de base aux messages courts.
   const paragraphes = d => (d && d.angle && d.angle.corps || '').split(/\n\s*\n/).filter(p => p.trim() && !/^\s*(bonjour|dear|hello)\b[^.?!]*$/i.test(p) && !/\{signature\}/.test(p));
   const accroche = d => paragraphes(d)[0] || '';
-  const question = d => { const p = paragraphes(d).filter(x => x.includes('?')).pop() || ''; return (p.match(/[^.?!\n]*\?/g) || ['']).pop().trim(); };
-  const messageCourt = d => ({ objet: '', corps: `Bonjour {appel},\n\n${accroche(d)}\n\nJe suis consultant junior chez {cabinet}, cabinet spécialisé dans les prix. ${question(d)}\n\nBien cordialement,\n{nom_expediteur}` });
+  // Un constat chiffré engage Pierre : le premier message reste bloqué jusqu'à ce que les chiffres soient vérifiés dans l'écran.
+  const analyseAVerifier = d => !!(d && d.angle && d.angle.analyse && !analyseAFaire(d) && !d.angle.analyse.valide);
+  const demande = d => { const p = paragraphes(d); return p.length > 1 ? p[p.length - 1] : ''; };
+  // Tant que le constat n'est pas rempli, l'analyse annoncée n'existe pas : le mail ne peut pas partir.
+  const analyseAFaire = d => !!(d && d.angle && /\[(constat|conséquence|sujet|échéance|utilité)/.test(d.angle.corps || ''));
+  const messageCourt = d => ({ objet: '', corps: `Bonjour {appel},\n\n${accroche(d)}\n\n{presentation}\n\n${demande(d)}\n\nBien cordialement,\n{nom_expediteur}` });
   // Civilité : seulement si elle est connue (choisie dans l'écran, lue dans une source, ou intitulé de poste au féminin). Jamais devinée d'après le prénom.
   const civilite = (c, d) => c.civilite || (d && d.civilite) || (/^(vice-)?(directrice|présidente|(co-?)?fondatrice|administratrice|trésorière|cheffe)(?![a-zéè])/i.test(c.poste || '') ? 'Madame' : '');
   const appel = (c, d) => d && d.civilite === 'aucune' || !civilite(c, d) ? `${c.prenom} ${c.nom}` : `${civilite(c, d)} ${c.nom}`;
@@ -229,27 +233,8 @@
     return { niveau: 'plus_tard', valeur: meilleur ? meilleur.v : 0, raison: meilleur ? meilleur.s.titre : ent.pourquoi || 'Pas encore d\'actualité exploitable trouvée.', signal: meilleur && meilleur.s };
   }
 
-  // Mail composé pour chaque contact à partir de son rôle, de l'actualité et de la mission, quand Claude ne l'a pas encore écrit.
-  const PAR_FONCTION = {
-    dg: 'J\'aimerais comprendre comment vous distinguez, dans la croissance, ce qui vient des prix et ce qui vient des volumes.',
-    commercial: 'J\'aimerais comprendre comment vos équipes décident d\'accorder ou de refuser une remise.',
-    marketing: 'J\'aimerais comprendre comment vous évaluez ce que vos clients sont prêts à payer en plus.',
-    pricing: 'J\'aimerais savoir ce qui vous demande le plus de travail : fixer le bon prix, ou le faire appliquer.',
-    finance: 'J\'aimerais comprendre comment vous suivez l\'écart entre le prix affiché et le prix réellement encaissé.',
-    strategie: 'J\'aimerais comprendre comment vous choisissez les clients auxquels consacrer le plus de moyens.',
-    digital: 'J\'aimerais comprendre comment vous décidez quels services numériques sont payants.',
-    produit: 'J\'aimerais comprendre comment vous choisissez ce qui est inclus dans l\'offre et ce qui est en option.',
-    achats: 'J\'aimerais comprendre comment vous traitez les demandes de hausse de vos fournisseurs.',
-  };
-  function composer(etat, ent, c) {
-    const jour = etat.jour || depuisMs(Date.now()), p = ['Bonjour {appel},'];
-    // Seul un titre récent, positif et relié à un vrai article est cité.
-    const s = actualites(etat, ent).filter(x => !x.fiche && x.source && ['nomination', 'acquisition', 'financement', 'strategie', 'offre', 'expansion'].includes(x.type) && x.date <= jour && ecart(x.date, jour) <= 30).sort((x, y) => valeurSignal(y, c, jour) - valeurSignal(x, c, jour))[0];
-    p.push((s ? `J'ai lu cet article sur {entreprise} : « ${s.titre} » (${s.source}). ` : '') + (PAR_FONCTION[c.fonction] || PAR_FONCTION.dg));
-    p.push('{presentation} Je vous contacte de ma propre initiative.');
-    p.push('Auriez-vous 15 minutes à m\'accorder, par téléphone ou dans vos bureaux ? Cet échange ne vous engagerait à rien.', 'Bien cordialement,\n{signature}');
-    return { objet: '{entreprise} : demande d\'échange', corps: p.join('\n\n') };
-  }
+  // Sans analyse, l'outil ne montre que le modèle, avec ses crochets à remplir.
+  const composer = etat => (etat.config.modeles || {}).premier || CONFIG.modeles.premier;
   const manques = m => [...new Set((m.objet + ' ' + m.corps).match(/\{\w+\}|\[[^\]\n]{2,40}\]/g) || [])];
 
   // --- Plan du jour ---
@@ -377,5 +362,5 @@
   }
   const configurer = c => Object.assign({}, CONFIG, c || {}, { modeles: Object.assign({}, CONFIG.modeles, c && c.modeles) });
 
-  g.Moteur = { civilite, appel, STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, preuve, paragraphes, accroche, question, messageCourt, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
+  g.Moteur = { civilite, appel, STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, preuve, paragraphes, accroche, demande, analyseAFaire, analyseAVerifier, messageCourt, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
 })(globalThis);

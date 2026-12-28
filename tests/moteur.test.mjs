@@ -69,7 +69,7 @@ test('practice gagnée : plus de nouveaux contacts', () => {
 });
 test('messages : jetons remplis, mention d\'opposition sur le premier mail', () => {
   const e = ent('a', 'A1', 1, {}), s = etat(e);
-  const m = M.message(s, e, e.contacts[0], null, 'premier'); assert.equal(m.objet, 'A1 : demande d\'échange'); assert.ok(m.corps.includes('stop')); assert.deepEqual(M.manques(m), []);
+  const m = M.message(s, e, e.contacts[0], null, 'premier'); assert.ok(m.corps.includes('stop')); assert.ok(M.manques(m).includes('[constat chiffré]'));
   faire(s, e.contacts[0], envoi('2027-01-05')); assert.equal(M.message(s, e, e.contacts[0], s.suivi[e.contacts[0].id], 'relance').objet, 'Re: Sujet');
 });
 test('bilan', () => {
@@ -93,7 +93,7 @@ test('une opportunité vérifiée passe en tête, même hors quota ; « plus tar
 });
 test('actualité non vérifiée : cette semaine, puis s\'efface ; sujet sensible : attendre', () => {
   const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0]; s.veille = { [e.id]: [{ date: '2027-01-04', titre: 'A1 rachète B', type: 'acquisition', source: 'x.fr', url: 'https://x.fr' }] };
-  assert.equal(M.urgence(s, e, c, '2027-01-05').niveau, 'semaine'); assert.equal(M.urgence(s, e, c, '2027-03-05').niveau, 'plus_tard'); s.jour = '2027-01-05'; assert.ok(M.composer(s, e, c).corps.includes('A1 rachète B'));
+  assert.equal(M.urgence(s, e, c, '2027-01-05').niveau, 'semaine'); assert.equal(M.urgence(s, e, c, '2027-03-05').niveau, 'plus_tard');
   s.veille[e.id].push({ date: '2027-01-05', titre: 'Accident', type: 'sensible' }); assert.equal(M.urgence(s, e, c, '2027-01-05').niveau, 'plus_tard');
 });
 test('actualité après un envoi : relance avancée une seule fois', () => {
@@ -119,15 +119,15 @@ test('une adresse estimée n\'est pas conservée, une adresse publiée oui', () 
 });
 
 const K = globalThis.Methodes, analyse = (urgence, x = {}) => angle(urgence, '2027-01-04', { faits: [{ texte: 'Achat de B', source: 'https://x.fr/a', date: '2027-01-03' }], corps: 'Bonjour {prenom},\n\nVous achetez B.\n\nQuels prix garder ?\n\n{signature}', ...x });
-test('sans fait daté, sourcé et question, aucun premier message n\'est proposé', () => {
+test('sans fait daté et sourcé, aucun premier message n\'est proposé', () => {
   const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0]; s.config = M.configurer({ nom: 'T', cabinet: 'C' }); const n = () => M.planDuJour(s, '2027-01-05').actions.length;
   assert.equal(n(), 0); s.suivi[c.id] = { ...M.vide(), angle: analyse('semaine') }; assert.equal(n(), 1);
-  for (const x of [{ faits: [] }, { corps: 'Sans question. {signature}' }, { faits: [{ texte: 'Vieux', source: 'https://x.fr', date: '2026-06-01' }] }]) { s.suivi[c.id].angle = analyse('semaine', x); assert.equal(n(), 0); }
+  for (const x of [{ faits: [] }, { corps: '' }, { faits: [{ texte: 'Vieux', source: 'https://x.fr', date: '2026-06-01' }] }]) { s.suivi[c.id].angle = analyse('semaine', x); assert.equal(n(), 0); }
 });
 test('approches : partent du fait vérifié, calcul du 1 % exact, opposition seulement par mail', () => {
   const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0], d = { ...M.vide(), angle: analyse('maintenant', { date: new Date().toISOString().slice(0, 10), faits: [{ texte: 'x', source: 'https://x.fr', date: new Date().toISOString().slice(0, 10) }] }) };
   assert.ok(!K.approchesDe(d).some(x => x[0] === 'un_pourcent')); d.angle.ca = { meur: 2500, annee: 2025 }; assert.ok(K.approchesDe(d).some(x => x[0] === 'un_pourcent'));
-  assert.ok(!K.approchesDe(d, { practice: 'private-equity' }).some(x => ['question_lettre', 'un_pourcent'].includes(x[0])));
+  assert.ok(!K.approchesDe(d, { practice: 'private-equity' }).some(x => x[0] === 'un_pourcent'));
   const t = k => K.texteApproche(k, s, e, c, d).corps; assert.match(t('un_pourcent'), /2,5 milliards d'euros en 2025/); assert.match(t('un_pourcent'), /environ 25 millions/);
   for (const k of Object.keys(K.APPROCHES)) { assert.ok(!/undefined|null|\{\w+\}/.test(t(k)), k + t(k)); assert.equal(t(k).includes('répondez simplement « stop »'), K.APPROCHES[k].canal === 'email', k); }
 });
@@ -148,7 +148,8 @@ test('feux verts : un message par practice, seulement les entreprises qui ont un
 
 test('ton : les textes de l\'outil ne sonnent pas comme une plaquette, et l\'écran signale ceux qui le font', () => {
   const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0];
-  for (const f of ['dg', 'commercial', 'marketing', 'pricing', 'finance', 'strategie', 'digital', 'produit', 'achats']) { const m = M.composer(s, e, { ...c, fonction: f }); assert.deepEqual(K.controler(M.remplir(m, s, e, c)).remarques, [], f); }
+  assert.deepEqual(K.controler(M.remplir(M.composer(s), s, e, c)).remarques, []);
+  assert.ok(K.controler({ objet: 'x', corps: 'J\'aimerais mieux comprendre. Votre avis m\'aiderait, 20 minutes ?' }).remarques.length);
   for (const k of ['relance', 'linkedin', 'dernier', 'reponse']) assert.ok(!K.FORMULES.test(M.CONFIG.modeles[k].corps) && !K.FAMILIER.test(M.CONFIG.modeles[k].corps), k);
   assert.ok(K.controler({ objet: 'x', corps: 'Je travaille chez X sur la monétisation. Un sujet pour vous ?' }).remarques.length);
   assert.ok(K.controler({ objet: 'x', corps: 'J\'adore ce truc :) Un café ?' }).remarques.length);
@@ -159,4 +160,12 @@ test('civilité : connue ou absente, jamais devinée d\'après le prénom', () =
   assert.equal(M.appel({ prenom: 'Camille', nom: 'Roy', poste: 'Directrice générale' }), 'Madame Roy');
   assert.equal(M.appel({ prenom: 'Camille', nom: 'Roy' }, { civilite: 'Monsieur' }), 'Monsieur Roy');
   assert.equal(M.appel({ prenom: 'Camille', nom: 'Roy', poste: 'Directrice' }, { civilite: 'aucune' }), 'Camille Roy');
+});
+
+test('analyse à faire : visible, et le mail reste incomplet tant que le constat manque', () => {
+  const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0], d = { ...M.vide(), angle: { ...angle('maintenant', '2027-01-04'), corps: M.CONFIG.modeles.premier.corps } }; s.suivi[c.id] = d;
+  assert.ok(M.analyseAFaire(d)); assert.ok(M.manques(M.message(s, e, c, d, 'premier')).includes('[constat chiffré]'));
+  d.angle.corps = 'Bonjour {appel},\n\nJ\'ai comparé 5 villes : 12 % d\'écart.\n\n{presentation}\n\nUne rencontre de 20 minutes ?\n\n{signature}'; assert.ok(!M.analyseAFaire(d));
+  d.angle.analyse = { quoi: 'x' }; assert.ok(M.analyseAVerifier(d)); d.angle.analyse.valide = '2027-01-05'; assert.ok(!M.analyseAVerifier(d));
+  d.angle.faits = []; assert.ok(!M.preuve(d, '2027-01-05')); d.angle.echeance = { date: '2027-02-01', source: 'https://x.fr' }; assert.ok(M.preuve(d, '2027-01-05')); assert.ok(!M.preuve(d, '2027-02-02'));
 });
