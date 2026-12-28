@@ -35,9 +35,10 @@
       return { practices, entreprises: Object.values(lus).flat(), ...await this.chargerSuivi() };
     }
     async chargerSuivi() {
-      const fs = [...await this.dossier('suivi'), ...await this.dossier('veille')].filter(f => f.name.endsWith('.json')), r = { suivi: {}, config: {}, ajouts: {}, sources: {}, comptes: {}, veille: {}, etatVeille: {}, pistes: {}, reperes: {} };
+      const [su, ve, an] = await Promise.all(['suivi', 'veille', 'analyses'].map(n => this.dossier(n))), fs = [...su, ...ve].filter(f => f.name.endsWith('.json')), r = { analyses: { analyses: {}, contacts: {} }, suivi: {}, config: {}, ajouts: {}, sources: {}, comptes: {}, veille: {}, etatVeille: {}, pistes: {}, reperes: {} };
       const cle = { 'config.json': 'config', 'ajouts.json': 'ajouts', 'sources.json': 'sources', 'comptes.json': 'comptes', 'signaux.json': 'veille', 'etat.json': 'etatVeille', 'pistes.json': 'pistes', 'reperes.json': 'reperes' };
       await Promise.all(fs.map(async f => { if (f.name === 'demande.json') return; const d = await this.blob(f.sha); if (cle[f.name]) r[cle[f.name]] = d; else Object.assign(r.suivi, d); }));
+      await Promise.all(an.filter(f => f.name.endsWith('.json')).map(async f => { const d = await this.blob(f.sha); Object.assign(r.analyses.analyses, d.analyses); Object.assign(r.analyses.contacts, d.contacts); }));
       return r;
     }
     // Chaque modification est mise en file, puis fusionnée avec la dernière version du dépôt.

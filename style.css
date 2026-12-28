@@ -74,3 +74,11 @@ header:not([hidden])~main{margin:0 0 60px}nav{flex-direction:row;gap:0}nav butto
 .ligneFeu{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:8px 16px;align-items:start;border-top:1px solid var(--trait);padding:12px 0}.ligneFeu p{margin:2px 0}
 .champ select{border:0;margin:0 0 0 -4px;padding-inline:0;background:none;font-weight:500}
 @media(max-width:900px){.ligneFeu{grid-template-columns:1fr}nav button{font-size:13px;padding:0 1px}}
+/* analyses */
+.puce.bleu{background:var(--choix);color:var(--bleu)}
+.analyse{border:1px solid var(--trait);border-radius:10px;padding:14px 18px;margin:16px 0}.analyse h2{margin:0}.analyse>.haut{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.analyse h3{font-size:14px;font-weight:600;color:var(--doux);margin:14px 0 2px}.titreAnalyse{font-weight:600;font-size:17px;line-height:1.35}.analyse summary{padding:8px 0;font-size:15px;color:var(--bleu)}
+.lecture{background:var(--choix);border-radius:8px;padding:2px 14px 12px;margin:12px 0}.lecture h3{color:var(--bleu);margin-top:12px}
+.releve{font-size:15px;margin:4px 0 12px}.releve caption{text-align:left;color:var(--doux);font-size:14px;padding:4px 0}.releve th,.releve td{white-space:normal;text-align:left;vertical-align:top;padding:8px 10px 8px 0}
+.seul{margin-top:8px}
+@media(max-width:600px){.releve thead{display:none}.releve tr{display:block;border-top:1px solid var(--trait);padding:8px 0}.releve td{display:flex;gap:12px;border:0;padding:2px 0}.releve td::before{content:attr(data-t);flex:0 0 38%;color:var(--doux);font-size:14px}.releve td:first-child{font-weight:600}}

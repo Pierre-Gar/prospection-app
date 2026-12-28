@@ -146,6 +146,32 @@
   const demande = d => { const p = paragraphes(d); return p.length > 1 ? p[p.length - 1] : ''; };
   // Tant que le constat n'est pas rempli, l'analyse annoncée n'existe pas : le mail ne peut pas partir.
   const analyseAFaire = d => !!(d && d.angle && /\[(constat|conséquence|sujet|échéance|utilité)/.test(d.angle.corps || ''));
+  // --- Analyses : les faits et leur interprétation, par entreprise, puis ce qu'elles changent pour chaque contact ---
+  const ETATS_ANALYSE = { adapte: 'Analysé', a_faire: 'Autre analyse à faire', peu_pertinent: 'Peu concerné', sans: 'Sans analyse' };
+  function analyseDe(etat, id) {
+    const b = etat.analyses || {}, x = (b.contacts || {})[id];
+    return x ? { ...x, fiche: (b.analyses || {})[x.analyse] || null } : { statut: 'sans', fiche: null };
+  }
+  const analysesDe = (etat, ent) => Object.entries((etat.analyses || {}).analyses || {}).filter(([, a]) => a.entreprise === ent.id).map(([cle, a]) => ({ cle, ...a }));
+  // Une vérification de Pierre vaut pour tous les contacts qui s'appuient sur la même analyse, sauf si elle a été refaite depuis.
+  function verifieeLe(etat, cle, releve) {
+    let v = null; for (const [i, x] of Object.entries((etat.analyses || {}).contacts || {})) { const a = x.analyse === cle && ((etat.suivi[i] || {}).angle || {}).analyse; if (a && a.valide && a.valide >= (releve || '') && a.valide > (v || '')) v = a.valide; }
+    return v;
+  }
+  // Le suivi d'un contact, complété par le mail tiré de son analyse quand aucun n'a encore été écrit.
+  function dossier(etat, id) {
+    const d = etat.suivi[id] || vide(), x = analyseDe(etat, id), f = x.fiche, a = d.angle || {};
+    if (!f) return d;
+    const valide = verifieeLe(etat, x.analyse, f.releve_le);
+    if (a.corps) return a.analyse && !a.analyse.valide && valide && !analyseAFaire(d) ? { ...d, angle: { ...a, analyse: { ...a.analyse, valide } } } : d;
+    if (!x.mail || x.statut !== 'adapte' || f.statut === 'insuffisant') return d;
+    return { ...d, angle: { urgence: 'semaine', texte: x.angle, date: f.releve_le, ...a, faits: [...(a.faits || []), ...f.sources.map(s => ({ texte: s.titre, source: s.url, date: s.date || f.releve_le }))], echeance: x.mail.echeance, ...(x.prudence ? { prudence: x.prudence } : {}), objet: x.mail.objet, corps: `Bonjour {appel},\n\n${x.mail.paragraphe}\n\n{presentation}\n\n${x.mail.fin}\n\nBien cordialement,\n{signature}`, analyse: { quoi: f.titre, le: f.releve_le, resume: f.a_verifier, valide } } };
+  }
+  function avancement(etat, ents) {
+    const r = { contacts: 0, adapte: 0, a_faire: 0, peu_pertinent: 0, sans: 0, entreprises: 0, analysees: 0 };
+    for (const e of ents || etat.entreprises) { if (!e.contacts.length) continue; r.entreprises++; if (analysesDe(etat, e).length) r.analysees++; for (const c of e.contacts) { r.contacts++; r[analyseDe(etat, c.id).statut]++; } }
+    return r;
+  }
   const messageCourt = d => ({ objet: '', corps: `Bonjour {appel},\n\n${accroche(d)}\n\n{presentation}\n\n${demande(d)}\n\nBien cordialement,\n{nom_expediteur}` });
   // Civilité : seulement si elle est connue (choisie dans l'écran, lue dans une source, ou intitulé de poste au féminin). Jamais devinée d'après le prénom.
   const civilite = (c, d) => c.civilite || (d && d.civilite) || (/^(vice-)?(directrice|présidente|(co-?)?fondatrice|administratrice|trésorière|cheffe)(?![a-zéè])/i.test(c.poste || '') ? 'Madame' : '');
@@ -362,5 +388,5 @@
   }
   const configurer = c => Object.assign({}, CONFIG, c || {}, { modeles: Object.assign({}, CONFIG.modeles, c && c.modeles) });
 
-  g.Moteur = { civilite, appel, STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, preuve, paragraphes, accroche, demande, analyseAFaire, analyseAVerifier, messageCourt, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
+  g.Moteur = { ETATS_ANALYSE, analyseDe, analysesDe, dossier, avancement, civilite, appel, STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, preuve, paragraphes, accroche, demande, analyseAFaire, analyseAVerifier, messageCourt, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
 })(globalThis);

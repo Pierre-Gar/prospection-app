@@ -169,3 +169,13 @@ test('analyse à faire : visible, et le mail reste incomplet tant que le constat
   d.angle.analyse = { quoi: 'x' }; assert.ok(M.analyseAVerifier(d)); d.angle.analyse.valide = '2027-01-05'; assert.ok(!M.analyseAVerifier(d));
   d.angle.faits = []; assert.ok(!M.preuve(d, '2027-01-05')); d.angle.echeance = { date: '2027-02-01', source: 'https://x.fr' }; assert.ok(M.preuve(d, '2027-01-05')); assert.ok(!M.preuve(d, '2027-02-02'));
 });
+
+test('analyses : mail tiré de l\'analyse, vérification partagée entre collègues, avancement', () => {
+  const e = ent('a', 'A1', 3), s = etat(e), [x, y, z] = e.contacts, mail = { objet: 'Prix', paragraphe: 'À l\'approche du 1er mars, j\'ai comparé 9 prix.', fin: 'Une rencontre de 20 minutes ?', echeance: { date: '2027-03-01', texte: 'Fin', source: 'https://x.fr' } };
+  s.analyses = { analyses: { k: { entreprise: e.id, titre: 'T', statut: 'solide', releve_le: '2027-01-04', sources: [{ titre: 'S', url: 'https://x.fr' }], interpretation: 'I' } }, contacts: { [x.id]: { analyse: 'k', statut: 'adapte', angle: 'A', mail }, [y.id]: { analyse: 'k', statut: 'adapte', angle: 'B', mail }, } };
+  const d = M.dossier(s, x.id); assert.ok(M.analyseAVerifier(d)); assert.ok(M.preuve(d, '2027-01-05')); assert.match(M.message(s, e, x, d, 'premier').corps, /9 prix/); assert.equal(s.suivi[x.id], undefined);
+  s.suivi[x.id] = { ...d, angle: { ...d.angle, analyse: { ...d.angle.analyse, valide: '2027-01-05' } } }; assert.ok(!M.analyseAVerifier(M.dossier(s, y.id)));
+  s.analyses.analyses.k.releve_le = '2027-01-08'; assert.ok(M.analyseAVerifier(M.dossier(s, y.id)));
+  s.analyses.analyses.k.statut = 'insuffisant'; assert.equal(M.dossier(s, y.id).angle, undefined);
+  assert.equal(M.analyseDe(s, z.id).statut, 'sans'); const p = M.avancement(s); assert.deepEqual([p.contacts, p.adapte, p.sans, p.analysees], [3, 2, 1, 1]);
+});
