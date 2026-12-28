@@ -161,7 +161,7 @@
   // Le suivi d'un contact, complété par le mail tiré de son analyse quand aucun n'a encore été écrit.
   function dossier(etat, id) {
     const d = etat.suivi[id] || vide(), x = analyseDe(etat, id), f = x.fiche, a = d.angle || {};
-    if (!f) return d;
+    if (!f || (a.corps ? !a.analyse || a.analyse.valide : !x.mail)) return d;
     const valide = verifieeLe(etat, x.analyse, f.releve_le);
     if (a.corps) return a.analyse && !a.analyse.valide && valide && !analyseAFaire(d) ? { ...d, angle: { ...a, analyse: { ...a.analyse, valide } } } : d;
     if (!x.mail || x.statut !== 'adapte' || f.statut === 'insuffisant') return d;
@@ -247,7 +247,7 @@
   }
   const valeurSignal = (s, c, jour) => { const t = TYPES[s.type] || TYPES.autre, age = Math.max(0, ecart(s.date, jour)); return (t.poids + ((s.contacts || []).includes(c.id) ? 15 : 0) + (t.f.includes(c.fonction) ? 8 : 0)) * Math.pow(.5, age / 14); };
   function urgence(etat, ent, c, jour) {
-    const d = etat.suivi[c.id], a = d && d.angle;
+    const a = dossier(etat, c.id).angle;
     let meilleur = null, sensible = false;
     for (const s of actualites(etat, ent)) { if (s.date > jour) continue; const v = valeurSignal(s, c, jour); if (s.type === 'sensible' && ecart(s.date, jour) <= 10) sensible = true; if (v > 0 && (!meilleur || v > meilleur.v)) meilleur = { v, s }; }
     if (a) {
@@ -326,9 +326,9 @@
         } else if (st === 'contacte' && !ee.engagee && !bloque && d.prochaine && aRelancerTot(d, jour) && cfg.sequence[d.etape]) {
           const canal = mail.adresse ? 'email' : 'linkedin';
           actions.push({ type: 'opportunite', titre: 'Actualité : relancer sans attendre', modele: canal === 'email' ? 'relance' : 'linkedin', canal, ent, c, mail, retard: 0, score: score(ent, c, mail) + 100, u: urgence(etat, ent, c, jour) });
-        } else if (st === 'a_contacter' && !dejaAilleurs(etat, c) && !(d && d.prochaine > jour) && !ee.engagee && !bloque && !gagnees.has(ent.practice)
+        } else if (st === 'a_contacter' && analyseDe(etat, c.id).statut !== 'peu_pertinent' && !dejaAilleurs(etat, c) && !(d && d.prochaine > jour) && !ee.engagee && !bloque && !gagnees.has(ent.practice)
           && ee.enCours < (ee.formatConfirme ? cfg.max_par_entreprise : 1) && ee.dernierNouveau !== jour && !(ee.rebonds >= 2 && !ee.formatConfirme)) {
-          const u = urgence(etat, ent, c, jour), s = score(ent, c, mail) + (u.niveau === 'maintenant' ? 300 : u.niveau === 'semaine' ? 40 + u.valeur * 2 : 0) - (u.verifie && u.niveau === 'plus_tard' ? 200 : 0) + (cfg.preuve && u.niveau !== 'plus_tard' && preuve(d, jour) ? 150 : 0);
+          const u = urgence(etat, ent, c, jour), s = score(ent, c, mail) + (u.niveau === 'maintenant' ? 300 : u.niveau === 'semaine' ? 40 + u.valeur * 2 : 0) - (u.verifie && u.niveau === 'plus_tard' ? 200 : 0) + (cfg.preuve && u.niveau !== 'plus_tard' && preuve(dossier(etat, c.id), jour) ? 150 : 0) + (analyseDe(etat, c.id).statut === 'adapte' ? 60 : 0);
           if (!meilleur || s > meilleur.score) meilleur = { type: 'nouveau', titre: mail.adresse ? 'Premier mail' : 'Premier contact LinkedIn', modele: mail.adresse ? 'premier' : 'linkedin', canal: mail.adresse ? 'email' : 'linkedin', ent, c, mail, retard: 0, score: s, u };
         }
       }

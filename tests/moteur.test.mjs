@@ -184,3 +184,9 @@ test('une même personne présente dans deux entreprises n\'est contactée qu\'u
   const a = ent('a', 'A1', 1), b = ent('b', 'B1', 1), s = etat(a, b); assert.equal(M.planDuJour(s, '2027-01-05').actions.length, 2);
   faire(s, a.contacts[0], envoi('2027-01-05')); assert.equal(M.dejaAilleurs(s, b.contacts[0]), a.contacts[0].id); assert.equal(M.planDuJour(s, '2027-01-06').actions.length, 0);
 });
+
+test('plan : une personne peu concernée n\'est pas proposée, celle qui a une analyse passe devant', () => {
+  const e = ent('a', 'A1', 3), s = etat(e), [x, y] = e.contacts, qui = () => M.planDuJour(s, '2027-01-05').actions.map(a => a.c.id), premier = qui()[0], autre = [x, y].find(c => c.id !== premier).id;
+  s.analyses = { analyses: { k: { entreprise: e.id, statut: 'solide', sources: [] } }, contacts: { [autre]: { analyse: 'k', statut: 'adapte', angle: 'A' } } }; assert.equal(qui()[0], autre);
+  for (const c of e.contacts) s.analyses.contacts[c.id] = { analyse: null, statut: 'peu_pertinent', angle: 'X' }; assert.equal(qui().length, 0);
+});
