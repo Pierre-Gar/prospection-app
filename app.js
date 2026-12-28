@@ -140,7 +140,7 @@
       <details><summary>Sources (${f.sources.length})</summary><ul class="faits">${f.sources.map(s => faitHtml(s.titre, s.url, s.date)).join('')}</ul></details>
       ${(f.limites || []).length ? `<details><summary>Limites (${f.limites.length})</summary><ul class="faits">${f.limites.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
   }
-  const mention = f => f.statut === 'fragile' ? '<p class="alerte">Données fragiles : à refaire avant de s\'en servir.</p>' : f.statut === 'insuffisant' ? '<p class="alerte">Données insuffisantes : aucun mail ne s\'appuie dessus.</p>' : '';
+  const mention = f => f.statut === 'fragile' ? '<p class="alerte">Données fragiles : lire les limites et vérifier avant de s\'en servir.</p>' : f.statut === 'insuffisant' ? '<p class="alerte">Données insuffisantes : aucun mail ne s\'appuie dessus.</p>' : '';
   const lecture = f => `<h3>Interprétation de Claude</h3><p>${esc(f.interpretation)}</p>`;
   function blocAnalyse(ent, c) {
     const x = M.analyseDe(etat, c.id), f = x.fiche, autres = M.analysesDe(etat, ent), tete = t => `<section class="analyse"><div class="haut"><h2>Analyse</h2><i class="puce ${{ adapte: 'bleu', a_faire: 'tiede' }[x.statut] || ''}">${M.ETATS_ANALYSE[x.statut]}</i></div>${t}</section>`;
@@ -213,6 +213,8 @@
     if (st !== 'a_contacter') h += `<p><span class="puce ${st === 'repondu' || st === 'rdv' ? 'vif' : ''}">${M.STATUTS[st]}</span> <span class="doux">${d.prochaine ? (d.prochaine > auj() ? 'Prochaine étape le ' + court(d.prochaine) : 'À traiter aujourd\'hui') : fini ? '' : 'Séquence terminée'}</span></p>`;
     if (d.rdv) h += `<div class="bloc"><b>Rendez-vous le ${esc(new Date(d.rdv).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}</b><p class="rang"><a class="bouton" target="_blank" rel="noopener" href="${esc(urlAgenda(ent, c, d.rdv))}">Ajouter à Google Agenda</a><a class="bouton" target="_blank" rel="noopener" href="${esc(urlClaude(promptClaude(ent, c, null, 'rdv')))}">Préparer avec Claude</a></p></div>`;
     if (!fini && st !== 'rdv') h += `<div class="bloc ${u.niveau}"><h2>${{ maintenant: 'Pourquoi maintenant', semaine: 'Pourquoi cette semaine', plus_tard: u.verifie || u.valeur === 0 && u.raison.startsWith('Sujet') ? 'Pourquoi attendre' : 'Ce que l\'on sait' }[u.niveau]}</h2><p>${esc(u.raison)}</p>${u.verifie && d.angle.faits.length ? `<ul class="faits">${d.angle.faits.map(f => faitHtml(f.texte, f.source, f.date)).join('')}</ul>${d.angle.echeance && d.angle.echeance.date ? `<p><b>Échéance :</b> ${esc(d.angle.echeance.texte)} <a target="_blank" rel="noopener" href="${lien(d.angle.echeance.source)}">source</a>${d.angle.echeance.date < auj() ? ' <span class="rouge">Date passée : il faut en trouver une autre.</span>' : ''}</p>` : ''}${d.angle.prudence ? `<p><b>Attention :</b> ${esc(d.angle.prudence)}</p>` : ''}` : u.signal && u.signal.url ? `<p class="doux"><a target="_blank" rel="noopener" href="${lien(u.signal.url)}">Lire l'article</a>, ${court(u.signal.date)}</p>` : ''}<p class="doux">${u.verifie ? `Vérifié par Claude le ${court(d.angle.date)}${u.revoir ? ', à revoir le ' + court(u.revoir) : ''}` : u.signal ? 'Repéré automatiquement dans la presse, pas encore vérifié' : 'Claude étudie de nouveaux profils chaque matin'}</p></div>`;
+    const double = st === 'a_contacter' && M.dejaAilleurs(etat, c), autre = double && parId.get(double);
+    if (autre) h += `<div class="alerte">Cette personne est déjà suivie dans la fiche ${esc(autre.ent.nom)} : ne pas lui écrire une seconde fois. <button class="lien" data-a="fiche" data-id="${esc(double)}">Ouvrir</button></div>`;
     h += blocAnalyse(ent, c);
     if (a.modele) {
       const m = brouillon(ent, c, a), mq = M.manques(m), li2 = a.canal !== 'email', choix = !d.etape && st === 'a_contacter' ? K.approchesDe(d, ent) : [], oral = a.approche && K.APPROCHES[a.approche].oral, ctl = K.controler(m), pret = !!d.gmail && !S.brouillons[c.id], ouvert = S.ouvert === c.id;
@@ -310,7 +312,7 @@
   let minuteurBrouillon;
   const enAttente = new Map();
   // Le premier message annonce une analyse : elle doit être faite et vérifiée, et son échéance encore à venir.
-  const bloquePar = id => { const d = dossier(id); return !d || d.etape || !d.angle || !d.angle.analyse ? '' : M.analyseAFaire(d) ? 'Analyse à faire avant l\'envoi' : M.analyseAVerifier(d) ? 'Vérifiez d\'abord les chiffres de l\'analyse' : d.angle.echeance && d.angle.echeance.date < auj() ? 'L\'échéance citée est passée' : ''; };
+  const bloquePar = id => { const d = dossier(id); return !d.etape && M.dejaAilleurs(etat, parId.get(id).c) ? 'Cette personne est déjà suivie dans une autre fiche' : d.etape || !d.angle || !d.angle.analyse ? '' : M.analyseAFaire(d) ? 'Analyse à faire avant l\'envoi' : M.analyseAVerifier(d) ? 'Vérifiez d\'abord les chiffres de l\'analyse' : d.angle.echeance && d.angle.echeance.date < auj() ? 'L\'échéance citée est passée' : ''; };
   function viderBrouillons() { clearTimeout(minuteurBrouillon); for (const [id, b] of enAttente) sauver(id, { ...(suivi(id) || M.vide()), brouillon: b, maj: Date.now() }); enAttente.clear(); }
   app.addEventListener('input', e => {
     const t = e.target, id = t.dataset.id;

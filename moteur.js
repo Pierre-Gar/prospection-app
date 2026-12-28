@@ -290,6 +290,11 @@
   // Feu vert : avant d'écrire, savoir si l'entreprise est libre ou déjà suivie par quelqu'un du cabinet.
   const COMPTES = { a_demander: 'Accord à demander', libre: 'Libre', suivi: 'Déjà suivie par un collègue', interdit: 'Ne pas contacter' };
   const compte = (etat, ent) => ((etat.comptes || {})[ent.id] || {}).etat || (etat.config.feu_vert ? 'a_demander' : 'libre');
+  // Une même personne peut figurer dans deux entreprises (groupe et filiale) : elle ne doit être contactée qu'une fois, et un « stop » vaut partout.
+  function dejaAilleurs(etat, c) {
+    const nom = slug(c.prenom + ' ' + c.nom), n = Object.keys(etat.suivi).find(i => i !== c.id && i.endsWith('--' + nom) && etat.suivi[i].statut && etat.suivi[i].statut !== 'a_contacter');
+    return n || null;
+  }
   function planDuJour(etat, jour) {
     etat.jour = jour;
     const cfg = etat.config, actions = [], alertes = [], gagnees = new Set(), candidats = {};
@@ -321,7 +326,7 @@
         } else if (st === 'contacte' && !ee.engagee && !bloque && d.prochaine && aRelancerTot(d, jour) && cfg.sequence[d.etape]) {
           const canal = mail.adresse ? 'email' : 'linkedin';
           actions.push({ type: 'opportunite', titre: 'Actualité : relancer sans attendre', modele: canal === 'email' ? 'relance' : 'linkedin', canal, ent, c, mail, retard: 0, score: score(ent, c, mail) + 100, u: urgence(etat, ent, c, jour) });
-        } else if (st === 'a_contacter' && !(d && d.prochaine > jour) && !ee.engagee && !bloque && !gagnees.has(ent.practice)
+        } else if (st === 'a_contacter' && !dejaAilleurs(etat, c) && !(d && d.prochaine > jour) && !ee.engagee && !bloque && !gagnees.has(ent.practice)
           && ee.enCours < (ee.formatConfirme ? cfg.max_par_entreprise : 1) && ee.dernierNouveau !== jour && !(ee.rebonds >= 2 && !ee.formatConfirme)) {
           const u = urgence(etat, ent, c, jour), s = score(ent, c, mail) + (u.niveau === 'maintenant' ? 300 : u.niveau === 'semaine' ? 40 + u.valeur * 2 : 0) - (u.verifie && u.niveau === 'plus_tard' ? 200 : 0) + (cfg.preuve && u.niveau !== 'plus_tard' && preuve(d, jour) ? 150 : 0);
           if (!meilleur || s > meilleur.score) meilleur = { type: 'nouveau', titre: mail.adresse ? 'Premier mail' : 'Premier contact LinkedIn', modele: mail.adresse ? 'premier' : 'linkedin', canal: mail.adresse ? 'email' : 'linkedin', ent, c, mail, retard: 0, score: s, u };
@@ -388,5 +393,5 @@
   }
   const configurer = c => Object.assign({}, CONFIG, c || {}, { modeles: Object.assign({}, CONFIG.modeles, c && c.modeles) });
 
-  g.Moteur = { ETATS_ANALYSE, analyseDe, analysesDe, dossier, avancement, civilite, appel, STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, preuve, paragraphes, accroche, demande, analyseAFaire, analyseAVerifier, messageCourt, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
+  g.Moteur = { dejaAilleurs, ETATS_ANALYSE, analyseDe, analysesDe, dossier, avancement, civilite, appel, STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, preuve, paragraphes, accroche, demande, analyseAFaire, analyseAVerifier, messageCourt, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
 })(globalThis);

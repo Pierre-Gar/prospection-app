@@ -179,3 +179,8 @@ test('analyses : mail tiré de l\'analyse, vérification partagée entre collèg
   s.analyses.analyses.k.statut = 'insuffisant'; assert.equal(M.dossier(s, y.id).angle, undefined);
   assert.equal(M.analyseDe(s, z.id).statut, 'sans'); const p = M.avancement(s); assert.deepEqual([p.contacts, p.adapte, p.sans, p.analysees], [3, 2, 1, 1]);
 });
+
+test('une même personne présente dans deux entreprises n\'est contactée qu\'une fois', () => {
+  const a = ent('a', 'A1', 1), b = ent('b', 'B1', 1), s = etat(a, b); assert.equal(M.planDuJour(s, '2027-01-05').actions.length, 2);
+  faire(s, a.contacts[0], envoi('2027-01-05')); assert.equal(M.dejaAilleurs(s, b.contacts[0]), a.contacts[0].id); assert.equal(M.planDuJour(s, '2027-01-06').actions.length, 0);
+});
