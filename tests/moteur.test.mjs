@@ -69,7 +69,7 @@ test('practice gagnée : plus de nouveaux contacts', () => {
 });
 test('messages : jetons remplis, mention d\'opposition sur le premier mail', () => {
   const e = ent('a', 'A1', 1, {}), s = etat(e);
-  const m = M.message(s, e, e.contacts[0], null, 'premier'); assert.equal(m.objet, 'A1 : prix'); assert.ok(m.corps.includes('stop')); assert.deepEqual(M.manques(m), []);
+  const m = M.message(s, e, e.contacts[0], null, 'premier'); assert.equal(m.objet, 'Un café pour parler de A1 ?'); assert.ok(m.corps.includes('stop')); assert.deepEqual(M.manques(m), []);
   faire(s, e.contacts[0], envoi('2027-01-05')); assert.equal(M.message(s, e, e.contacts[0], s.suivi[e.contacts[0].id], 'relance').objet, 'Re: Sujet');
 });
 test('bilan', () => {
@@ -129,7 +129,7 @@ test('approches : partent du fait vérifié, calcul du 1 % exact, opposition seu
   assert.ok(!K.approchesDe(d).some(x => x[0] === 'un_pourcent')); d.angle.ca = { meur: 2500, annee: 2025 }; assert.ok(K.approchesDe(d).some(x => x[0] === 'un_pourcent'));
   assert.ok(!K.approchesDe(d, { practice: 'private-equity' }).some(x => ['question_lettre', 'un_pourcent'].includes(x[0])));
   const t = k => K.texteApproche(k, s, e, c, d).corps; assert.match(t('un_pourcent'), /2,5 milliards d'euros en 2025/); assert.match(t('un_pourcent'), /environ 25 millions/);
-  for (const k of Object.keys(K.APPROCHES)) { assert.ok(!/undefined|null|\{\w+\}/.test(t(k)), k + t(k)); assert.equal(t(k).includes('répondez « stop »'), K.APPROCHES[k].canal === 'email', k); }
+  for (const k of Object.keys(K.APPROCHES)) { assert.ok(!/undefined|null|\{\w+\}/.test(t(k)), k + t(k)); assert.equal(t(k).includes('répondez-moi simplement « stop »'), K.APPROCHES[k].canal === 'email', k); }
 });
 test('pistes : résultats, fonds, voisins ; entreprise interdite exclue ; état conservé', () => {
   const a = ent('a', 'A1', 1, { secteur: 'S' }), b = ent('a', 'A2', 1, { secteur: 'S' }), f = ent('pe', 'F', 1), s = etat(a, b, f); s.suivi[a.contacts[0].id] = { ...M.vide(), angle: analyse('maintenant') };
@@ -143,5 +143,12 @@ test('bilan par méthode et seuil d\'arrêt', () => {
 });
 test('feux verts : un message par practice, seulement les entreprises qui ont une raison', () => {
   const a = ent('a', 'A1', 1), b = ent('a', 'A2', 1), s = etat(a, b); s.config = M.configurer({ nom: 'T', cabinet: 'C' }); s.practices = [{ slug: 'a', nom: 'A', partners: ['Ada Un'] }]; s.suivi[a.contacts[0].id] = { ...M.vide(), angle: analyse('maintenant') };
-  const g = K.demandesFeuVert(s, '2027-01-05'); assert.equal(g.length, 1); assert.equal(g[0].l.length, 1); assert.match(K.messageFeuVert(g[0], s.config), /Bonjour Ada,[\s\S]*A1/); s.comptes = { [a.id]: { etat: 'libre' } }; assert.equal(K.demandesFeuVert(s, '2027-01-05').length, 0);
+  const g = K.demandesFeuVert(s, '2027-01-05'); assert.equal(g.length, 1); assert.equal(g[0].l.length, 1); assert.match(K.messageFeuVert(g[0], s.config), /Hello Ada,[\s\S]*A1/); s.comptes = { [a.id]: { etat: 'libre' } }; assert.equal(K.demandesFeuVert(s, '2027-01-05').length, 0);
+});
+
+test('ton : les textes de l\'outil ne sonnent pas comme une plaquette, et l\'écran signale ceux qui le font', () => {
+  const e = ent('a', 'A1', 1), s = etat(e), c = e.contacts[0];
+  for (const f of ['dg', 'commercial', 'marketing', 'pricing', 'finance', 'strategie', 'digital', 'produit', 'achats']) { const m = M.composer(s, e, { ...c, fonction: f }); assert.deepEqual(K.controler(M.remplir(m, s, e, c)).remarques, [], f); }
+  for (const k of ['relance', 'linkedin', 'dernier', 'reponse']) assert.ok(!K.FORMULES.test(M.CONFIG.modeles[k].corps), k);
+  assert.ok(K.controler({ objet: 'x', corps: 'Je travaille chez X sur la monétisation. Un sujet pour vous ?' }).remarques.length);
 });

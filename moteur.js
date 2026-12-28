@@ -18,14 +18,16 @@
       { canal: 'linkedin', delai: 4, modele: 'linkedin' },
       { canal: 'email', delai: 7, modele: 'dernier' },
     ],
+    // Le ton : une personne jeune, directe et enthousiaste, qui demande peu. Jamais celui d'une plaquette de cabinet.
+    presentation: 'Je suis consultant junior chez {cabinet}, un cabinet qui aide les entreprises sur leurs prix et leur croissance.',
     modeles: {
-      premier: { objet: '{entreprise} : {mission}', corps: 'Bonjour {prenom},\n\nJe travaille chez {cabinet} sur les sujets de croissance et de prix. En regardant {entreprise}, un sujet me paraît mériter un échange : {mission}.\n\nSeriez-vous disponible 20 minutes dans les deux prochaines semaines pour en parler ?\n\n{signature}' },
-      relance: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {prenom},\n\nJe reviens vers vous au sujet de mon précédent message sur : {mission}.\n\nSi le sujet est d\'actualité chez {entreprise}, je peux vous partager en 20 minutes la façon dont nous l\'abordons. Si une autre personne le porte, un nom me suffit.\n\n{signature}' },
-      linkedin: { objet: '', corps: 'Bonjour {prenom}, je vous ai écrit récemment au sujet de : {mission}. Je serais heureux d\'échanger avec vous ici si c\'est plus simple. {nom_expediteur}, {cabinet}' },
-      dernier: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {prenom},\n\nJe ne veux pas encombrer votre boîte : ce sera mon dernier message sur ce sujet.\n\nSi {mission} devient une priorité pour {entreprise}, répondez simplement à ce mail et je me rendrai disponible.\n\n{signature}' },
-      reponse: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {prenom},\n\nMerci pour votre retour. {invitation}\n\n{signature}' },
+      premier: { objet: 'Un café pour parler de {entreprise} ?', corps: 'Bonjour {prenom},\n\n{presentation} J\'ai commencé à chercher mes propres missions, ce qu\'un junior ne fait pas d\'habitude, et j\'ai vraiment envie que ça marche !\n\nEst-ce que vous auriez 15 minutes pour un café ou un appel ? Ça n\'engage à rien.\n\n{signature}' },
+      relance: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {prenom},\n\nPetite relance de ma part, sans vouloir insister !\n\nJ\'aimerais vraiment comprendre comment ça se passe chez {entreprise} sur ces sujets. Un café ou 15 minutes au téléphone me suffiraient, quand ça vous arrange. Et si ce n\'est pas vous la bonne personne, un nom m\'aiderait déjà beaucoup :)\n\n{signature}' },
+      linkedin: { objet: '', corps: 'Bonjour {prenom}, je vous ai envoyé un petit mail il y a quelques jours. Je suis consultant junior chez {cabinet} et j\'aimerais bien comprendre comment vous voyez les sujets de prix chez {entreprise}. Si c\'est plus simple ici, 15 minutes quand vous voulez, ça me va très bien :)\n\n{nom_expediteur}' },
+      dernier: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {prenom},\n\nPromis, c\'est mon dernier message :)\n\nJ\'imagine que vous avez mille choses à gérer. Si un jour vous avez 15 minutes pour parler de prix chez {entreprise}, même juste pour donner votre avis à un junior qui apprend, répondez-moi ici et je m\'adapte.\n\nBonne continuation à vous et à l\'équipe !\n\n{signature}' },
+      reponse: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {prenom},\n\nMerci beaucoup pour votre réponse, ça me fait très plaisir !\n\n{invitation}\n\nJe viendrai avec mes questions, et surtout pour vous écouter.\n\n{signature}' },
     },
-    mention: 'Vos coordonnées professionnelles proviennent de sources publiques. Si vous ne souhaitez plus recevoir de message de ma part, répondez « stop » et je ne vous écrirai plus.',
+    mention: 'P.-S. : j\'ai trouvé vos coordonnées professionnelles à partir de sources publiques. Si vous préférez que je ne vous écrive plus, répondez-moi simplement « stop » et j\'arrête tout de suite.',
   };
 
   const sansAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/gi, 'oe').replace(/æ/gi, 'ae');
@@ -129,6 +131,7 @@
     let m = cfg.modeles[nomModele] || CONFIG.modeles[nomModele];
     if (nomModele === 'premier') m = ecritParClaude(doc) || composer(etat, ent, c);
     if (nomModele === 'linkedin' && ecritParClaude(doc) && !actifs(doc).some(e => e.type === 'envoi')) m = messageCourt(doc);
+    else if (nomModele === 'linkedin' && !actifs(doc).some(e => e.type === 'envoi')) m = { objet: '', corps: composer(etat, ent, c).corps.replace('{signature}', '{nom_expediteur}') };
     const envois = actifs(doc).filter(e => e.type === 'envoi' && e.objet), prec = envois.length ? envois[0].objet.replace(/^(re\s*:\s*)+/i, '') : ent.nom;
     return remplir(m, etat, ent, c, prec, nomModele === 'premier');
   }
@@ -139,18 +142,19 @@
   const paragraphes = d => (d && d.angle && d.angle.corps || '').split(/\n\s*\n/).filter(p => p.trim() && !/^\s*(bonjour|dear|hello)\b[^.?!]*$/i.test(p) && !/\{signature\}/.test(p));
   const accroche = d => paragraphes(d)[0] || '';
   const question = d => { const p = paragraphes(d).filter(x => x.includes('?')).pop() || ''; return (p.match(/[^.?!\n]*\?/g) || ['']).pop().trim(); };
-  const messageCourt = d => ({ objet: '', corps: `Bonjour {prenom}, ${accroche(d)} ${question(d)}\n\n{nom_expediteur}, {cabinet}` });
+  const messageCourt = d => ({ objet: '', corps: `Bonjour {prenom}, ${accroche(d)} Je suis consultant junior chez {cabinet} et ça m'intéresse vraiment. ${question(d)}\n\n{nom_expediteur}` });
   function remplir(m, etat, ent, c, prec, premier) {
     const cfg = etat.config, mission = (ent.missions || [])[0];
     const titre = mission ? mission.titre.charAt(0).toLowerCase() + mission.titre.slice(1) : 'vos enjeux de prix et de croissance';
     const v = {
       prenom: c.prenom, nom: c.nom, civilite: c.civilite || '', poste: c.poste || '', entreprise: ent.nom, cabinet: cfg.cabinet,
       mission: titre, signature: signature(cfg), nom_expediteur: cfg.nom, objet_precedent: prec || ent.nom,
-      invitation: cfg.agenda ? 'Vous pouvez choisir le créneau qui vous convient ici : ' + cfg.agenda : 'Quels créneaux vous conviendraient pour un échange de 20 minutes ?',
+      invitation: cfg.agenda ? 'Vous pouvez prendre le créneau qui vous arrange ici : ' + cfg.agenda : 'Quand est-ce que ça vous arrangerait pour 20 minutes ? Je m\'adapte à votre agenda.',
+      presentation: String(cfg.presentation || '').replace(/\{cabinet\}/g, cfg.cabinet || '{cabinet}'),
     };
-    const f = t => String(t || '').replace(/\{(\w+)\}/g, (x, k) => k in v && (v[k] || !['cabinet', 'signature', 'nom_expediteur'].includes(k)) ? v[k] : x).replace(/[ \t]+\n/g, '\n').trim();
+    const f = t => String(t || '').replace(/\{(\w+)\}/g, (x, k) => k in v && (v[k] || !['cabinet', 'signature', 'nom_expediteur', 'presentation'].includes(k)) ? v[k] : x).replace(/[ \t]+\n/g, '\n').trim();
     let corps = f(m.corps);
-    const mention = /^(dear|hello|hi)\b/i.test(corps) ? 'Your business contact details come from public sources. If you would rather not hear from me again, reply "stop" and I will not write to you again.' : cfg.mention;
+    const mention = /^(dear|hi)\b|^hello\b(?=[\s\S]*\b(your|would|the)\b)/i.test(corps) ? 'Your business contact details come from public sources. If you would rather not hear from me again, reply "stop" and I will not write to you again.' : cfg.mention;
     if (premier && cfg.mention && !corps.includes(mention)) corps += '\n\n' + mention;
     return { objet: f(m.objet), corps };
   }
@@ -224,25 +228,24 @@
 
   // Mail composé pour chaque contact à partir de son rôle, de l'actualité et de la mission, quand Claude ne l'a pas encore écrit.
   const PAR_FONCTION = {
-    dg: 'À la direction générale, le sujet revient souvent sous la même forme : quelle part de la croissance vient vraiment du prix et de l\'offre, et quelle part seulement du volume ?',
-    commercial: 'Côté commercial, la question est souvent de savoir quelles remises créent du volume et lesquelles coûtent seulement de la marge.',
-    marketing: 'Côté marketing, la question est souvent de savoir ce que les clients valorisent assez pour le payer, et comment l\'offre le leur montre.',
-    pricing: 'Pour une équipe pricing, la difficulté est souvent moins de calculer le bon prix que de le faire appliquer sur le terrain.',
-    finance: 'Côté finance, la question est souvent de savoir où la marge se perd entre le prix affiché et le prix réellement encaissé.',
-    strategie: 'Côté stratégie, la question est souvent de choisir les segments où la croissance sera rentable, et d\'y accorder les moyens.',
-    digital: 'Côté digital, la question est souvent de transformer l\'usage en revenu, sans freiner l\'adoption.',
-    produit: 'Côté produit, la question est souvent de décider ce qui entre dans l\'offre de base et ce que les clients paieront en plus.',
-    achats: 'Côté achats, la hausse des coûts pose vite la question de ce qui peut être répercuté, à qui et comment.',
+    dg: 'Je me demandais comment on fait, à votre place, pour savoir si la croissance vient du prix ou seulement du volume.',
+    commercial: 'Comme vous êtes côté commercial, je me demandais comment vous décidez à qui faire une remise, et à qui dire non.',
+    marketing: 'Comme vous êtes côté marketing, je me demandais comment vous sentez ce que les clients sont prêts à payer en plus.',
+    pricing: 'Comme vous travaillez sur les prix, je me demandais ce qui est le plus dur : trouver le bon prix, ou le faire accepter en interne.',
+    finance: 'Comme vous êtes côté finance, je me demandais si vous voyez facilement l\'écart entre le prix affiché et ce qui est vraiment encaissé.',
+    strategie: 'Comme vous êtes côté stratégie, je me demandais comment vous choisissez les clients sur lesquels mettre le plus d\'énergie.',
+    digital: 'Comme vous êtes côté digital, je me demandais comment on passe de « les gens s\'en servent » à « les gens paient ».',
+    produit: 'Comme vous êtes côté produit, je me demandais comment vous choisissez ce qui est inclus et ce qui est payant.',
+    achats: 'Comme vous êtes côté achats, je me demandais comment vous gérez les hausses quand tout augmente en même temps.',
   };
   function composer(etat, ent, c) {
-    const jour = etat.jour || depuisMs(Date.now()), m = (ent.missions || [])[0], p = ['Bonjour {prenom},'];
+    const jour = etat.jour || depuisMs(Date.now()), p = ['Bonjour {prenom},'];
     // Seul un titre récent, positif et relié à un vrai article est cité.
     const s = actualites(etat, ent).filter(x => !x.fiche && x.source && ['nomination', 'acquisition', 'financement', 'strategie', 'offre', 'expansion'].includes(x.type) && x.date <= jour && ecart(x.date, jour) <= 30).sort((x, y) => valeurSignal(y, c, jour) - valeurSignal(x, c, jour))[0];
-    if (s) p.push(`J'ai lu dans la presse « ${s.titre} » (${s.source}, ${new Date(s.date + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' })}). ${TYPES[s.type].e}`);
-    p.push(PAR_FONCTION[c.fonction] || 'Dans beaucoup d\'entreprises, le prix et l\'offre restent des leviers de croissance moins travaillés que les coûts.');
-    p.push(m ? `C'est le type de sujet sur lequel nous intervenons. Pour {entreprise}, je pense en particulier à ceci : {mission}.` : 'C\'est le type de sujet sur lequel nous intervenons.');
-    p.push('Est-ce un sujet pour vous en ce moment ? Si oui, 20 minutes suffisent pour en parler.', '{signature}');
-    return { objet: '{entreprise} : {mission}', corps: p.join('\n\n') };
+    p.push((s ? `J'ai vu passer cet article sur {entreprise} : « ${s.titre} » (${s.source}). ` : 'Je m\'intéresse à {entreprise} en ce moment et j\'aimerais mieux comprendre comment ça se passe chez vous. ') + (PAR_FONCTION[c.fonction] || PAR_FONCTION.dg));
+    p.push('{presentation} J\'ai commencé à chercher mes propres missions, ce qu\'un junior ne fait pas d\'habitude, et j\'ai vraiment envie que ça marche !');
+    p.push('Est-ce que vous auriez 15 minutes pour un café ou un appel ? Ça n\'engage à rien, et même si le sujet ne vous intéresse pas, votre avis m\'aiderait beaucoup :)', '{signature}');
+    return { objet: 'Un café pour parler de {entreprise} ?', corps: p.join('\n\n') };
   }
   const manques = m => [...new Set((m.objet + ' ' + m.corps).match(/\{\w+\}|\[[^\]\n]{2,40}\]/g) || [])];
 

@@ -27,27 +27,27 @@
 
   // --- Textes par approche, à partir du mail que Claude a écrit pour la personne ---
   const CHOIX = {
-    dg: ['Notre croissance vient surtout du volume, et cela nous convient', 'Nous voulons plus de croissance par le prix et l\'offre', 'Nous ne savons pas encore séparer les deux'],
-    commercial: ['Nos remises sont tenues', 'Nos remises dérivent sur quelques clients', 'Nous n\'avons pas de vue fiable'],
-    marketing: ['Nos clients voient bien la différence entre nos offres', 'Ils choisissent surtout la moins chère', 'Nous ne l\'avons pas mesuré'],
-    pricing: ['Le plus dur est de fixer le bon prix', 'Le plus dur est de le faire appliquer', 'Le plus dur est de le faire évoluer'],
-    finance: ['L\'écart entre prix affiché et prix encaissé est stable', 'Il se creuse', 'Nous ne le suivons pas'],
-    strategie: ['Nos segments prioritaires sont choisis', 'Ils sont choisis mais les moyens ne suivent pas', 'Le choix reste à faire'],
-    digital: ['L\'usage se transforme en revenu', 'L\'usage progresse plus vite que le revenu', 'Trop tôt pour le dire'],
-    produit: ['Nous savons ce que les clients paieraient en plus', 'Nous mettons beaucoup dans l\'offre de base', 'Nous ne l\'avons pas testé'],
+    dg: ['On grandit surtout en volume, et ça nous va', 'On aimerait que le prix et l\'offre comptent plus', 'Honnêtement, on ne sait pas bien séparer les deux'],
+    commercial: ['Nos remises sont bien tenues', 'Ça dérape avec certains clients', 'On n\'a pas de vue claire'],
+    marketing: ['Nos clients voient bien la différence entre nos offres', 'Ils prennent surtout la moins chère', 'On ne l\'a jamais vraiment mesuré'],
+    pricing: ['Le plus dur, c\'est de trouver le bon prix', 'Le plus dur, c\'est de le faire appliquer', 'Le plus dur, c\'est de le changer ensuite'],
+    finance: ['L\'écart entre prix affiché et prix encaissé est stable', 'Il se creuse', 'On ne le suit pas vraiment'],
+    strategie: ['On sait sur quels clients miser', 'On le sait, mais les moyens ne suivent pas', 'On n\'a pas encore choisi'],
+    digital: ['Nos utilisateurs paient', 'Ils utilisent plus qu\'ils ne paient', 'Trop tôt pour le dire'],
+    produit: ['On sait ce que les clients paieraient en plus', 'On met beaucoup de choses dans l\'offre de base', 'On n\'a jamais testé'],
   };
   const { paragraphes, accroche, question } = M;
   const euros = n => n >= 1000 ? (n / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' milliards d\'euros' : n.toLocaleString('fr-FR', { maximumFractionDigits: n < 10 ? 1 : 0 }) + ' millions d\'euros';
   const APPROCHES = {
     mail: { nom: 'Mail personnel', canal: 'email' },
     question_lettre: { nom: 'La question à une lettre', canal: 'email', texte: (ent, c, d) => ({
-      objet: '{entreprise} : A, B ou C ?', corps: `Bonjour {prenom},\n\n${accroche(d)}\n\nUne question, à laquelle une seule lettre suffit. Où en est {entreprise} ?\n\n${(CHOIX[c.fonction] || CHOIX.dg).map((t, i) => 'ABC'[i] + '. ' + t).join('\n')}\n\nJe pose la même question à d'autres dirigeants. Dès dix réponses, je vous envoie la répartition, sans aucun nom.\n\n{signature}` }) },
+      objet: 'A, B ou C ?', corps: `Bonjour {prenom},\n\n${accroche(d)}\n\nJe suis consultant junior chez {cabinet} et je pose la même petite question à plusieurs dirigeants, pour apprendre. Une lettre suffit pour répondre ! Chez {entreprise}, c'est plutôt :\n\n${(CHOIX[c.fonction] || CHOIX.dg).map((t, i) => 'ABC'[i] + '. ' + t).join('\n')}\n\nVous me dites ? Dès que j'ai dix réponses, je vous envoie le résultat, sans aucun nom :)\n\n{signature}` }) },
     un_pourcent: { nom: 'Ce que vaut 1 %', canal: 'email', si: d => !!(d.angle.ca && d.angle.ca.meur > 0), texte: (ent, c, d) => { const v = d.angle.ca; return {
-      objet: '{entreprise} : ce que vaut 1 %', corps: `Bonjour {prenom},\n\n${accroche(d)}\n\nUn ordre de grandeur, à partir du chiffre d'affaires publié (${euros(v.meur)} en ${v.annee}) : à volumes constants, un point de prix réellement tenu représente environ ${euros(v.meur / 100)} par an. La vraie question est de savoir où ce point tient, et où il ferait partir des clients.\n\n${question(d) || 'Est-ce un sujet pour vous en ce moment ?'}\n\n{signature}` }; } },
+      objet: 'Un petit calcul sur {entreprise}', corps: `Bonjour {prenom},\n\n${accroche(d)}\n\nJe suis consultant junior chez {cabinet}, et j'ai fait un petit calcul à partir de votre chiffre d'affaires publié (${euros(v.meur)} en ${v.annee}). Si 1 % de prix en plus tenait partout, sans perdre de clients, ça ferait environ ${euros(v.meur / 100)} par an. Dans la vraie vie c'est sûrement plus compliqué, et c'est justement ce que j'aimerais comprendre.\n\n${question(d) || 'Est-ce que vous auriez 15 minutes pour m\'expliquer ?'}\n\n{signature}` }; } },
     linkedin: { nom: 'Message LinkedIn', canal: 'linkedin', texte: (ent, c, d) => M.messageCourt(d) },
-    vocal: { nom: 'Message vocal LinkedIn, 25 secondes', canal: 'linkedin', oral: true, texte: (ent, c, d) => ({ objet: '', corps: `Bonjour {prenom}, {nom_expediteur}, de {cabinet}.\n\n${accroche(d)}\n\nJe voulais juste vous poser une question : ${question(d)}\n\nUn mot en retour suffit, même pour me dire que ce n'est pas le sujet. Merci, bonne journée.` }) },
-    appel: { nom: 'Appel, 40 secondes', canal: 'appel', oral: true, texte: (ent, c, d) => ({ objet: '', corps: `Bonjour, {nom_expediteur}, de {cabinet}.\n\n${accroche(d)}\n\nJe vous appelle pour une seule question : ${question(d)}\nEst-ce vous qui suivez ce sujet, ou quelqu'un d'autre ?\n\nSi « envoyez-moi un mail » : d'accord. Pour que ce soit utile, qu'est-ce qui vous intéresse le plus dans ce sujet ?\nSi « nous avons déjà un cabinet » : je comprends. Sur quel point aimeriez-vous un second avis, s'il y en a un ?\nSi « pas maintenant » : à quel moment la question se posera-t-elle ?\nSi « ne m'appelez plus » : je m'excuse, c'est noté. Puis cliquer sur « Ne plus me contacter ».` }) },
-    courrier: { nom: 'Lettre papier', canal: 'courrier', texte: (ent, c, d) => ({ objet: '', corps: `À l'attention de {prenom} {nom}, {poste}\n{entreprise}${ent.siege ? ', ' + ent.siege : ''}\n\nBonjour {prenom},\n\n${paragraphes(d).join('\n\n')}\n\n{signature}\n\nVos coordonnées professionnelles proviennent de sources publiques. Pour ne plus recevoir de courrier de ma part, un mot au numéro ou à l'adresse ci-dessus suffit.` }) },
+    vocal: { nom: 'Message vocal LinkedIn, 25 secondes', canal: 'linkedin', oral: true, texte: (ent, c, d) => ({ objet: '', corps: `Bonjour {prenom}, c'est {nom_expediteur}, je suis consultant junior chez {cabinet}.\n\n${accroche(d)}\n\n${question(d)}\n\nEt si ce n'est pas le moment, aucun souci, dites-le-moi. Merci, très bonne journée !` }) },
+    appel: { nom: 'Appel, 40 secondes', canal: 'appel', oral: true, texte: (ent, c, d) => ({ objet: '', corps: `Bonjour, {nom_expediteur}, de {cabinet}. Je ne vous dérange pas ? Je fais vite.\n\nJe suis consultant junior, et je vous appelle parce que je cherche mes premières missions moi-même.\n\n${accroche(d)}\n\n${question(d)}\n\nSi « envoyez-moi un mail » : avec plaisir ! Qu'est-ce qui vous serait le plus utile dedans ?\nSi « on a déjà un cabinet » : je comprends. Je veux bien vos conseils quand même, ça m'aide à progresser.\nSi « pas maintenant » : aucun souci. Je vous rappelle quand ?\nSi « ne m'appelez plus » : pardon pour le dérangement, c'est noté. Puis cliquer sur « Ne plus me contacter ».` }) },
+    courrier: { nom: 'Lettre papier', canal: 'courrier', texte: (ent, c, d) => ({ objet: '', corps: `À l'attention de {prenom} {nom}, {poste}\n{entreprise}${ent.siege ? ', ' + ent.siege : ''}\n\nBonjour {prenom},\n\nOui, une vraie lettre ! Je me suis dit que ça changerait des mails.\n\n${paragraphes(d).join('\n\n')}\n\n{signature}\n\nJ'ai trouvé vos coordonnées professionnelles à partir de sources publiques. Si vous préférez que je ne vous écrive plus, un mot au numéro ou à l'adresse ci-dessus suffit.` }) },
   };
   // Une approche s'appuie toujours sur un fait vérifié : sans analyse de Claude, il n'y a que le mail composé.
   // Un fonds parle de ses participations, pas de ses propres prix : deux approches n'ont pas de sens pour lui.
@@ -58,14 +58,15 @@
   }
 
   // --- Contrôle avant envoi : ce que le destinataire remarquerait ---
-  const JARGON = /\b(synergies?|leverag\w*|disrupt\w*|best[- ]in[- ]class|game ?changer|solutions? innovantes?|accompagn\w+ dans votre transformation|n'h[ée]sitez pas|je me permets|optimis\w+ (vos|votre) performance|win[- ]win|holistique)\b/i;
+  // Tournures qui font « texte d'IA » ou « plaquette de cabinet » : l'écran les signale, la routine les refuse.
+  const FORMULES = /\b(synergies?|leviers?|enjeux?|arbitrages?|cr[ée]ation de valeur|efficacité commerciale|mon[ée]tisation|probl[ée]matiques?|accompagn\w+|optimis\w+|disrupt\w*|solutions? innovantes?|holistique|win[- ]win|n'h[ée]sitez pas|je me permets|dans ce contexte|force est de constater)\b|une question (en découle|revient|se pose)|mérite(nt)? (un échange|20 minutes|d'être)|se joue (souvent|maintenant|au)|la vraie question|je travaille chez|—/i;
   function controler(m) {
-    const t = m.corps.split(/Vos coordonnées professionnelles|Your business contact/)[0], mots = t.split(/\s+/).filter(Boolean).length, q = (t.match(/\?/g) || []).length, r = [];
+    const t = m.corps.split(/(?:P\.-S\. : )?j'ai trouvé vos coordonnées|Vos coordonnées professionnelles|Your business contact/i)[0], mots = t.split(/\s+/).filter(Boolean).length, q = (t.match(/\?/g) || []).length, r = [];
     if (mots > 160) r.push(`${mots} mots : visez moins de 130`);
-    if (!q) r.push('aucune question : la personne ne saura pas quoi répondre'); else if (q > 2) r.push(`${q} questions : gardez-en une`);
-    const j = t.match(JARGON); if (j) r.push(`« ${j[0]} » : formule de démarchage`);
+    if (!q) r.push('aucune question : la personne ne saura pas quoi répondre'); else if (q > 3) r.push(`${q} questions : gardez-en une ou deux`);
+    const j = t.match(FORMULES); if (j) r.push(`« ${j[0]} » : ça ne sonne pas comme vous`);
     if ((m.objet || '').length > 65) r.push('objet trop long pour un téléphone');
-    if (/https?:\/\//.test(t) && (t.match(/https?:\/\//g) || []).length > 1) r.push('plusieurs liens : risque de courrier indésirable');
+    if ((t.match(/https?:\/\//g) || []).length > 1) r.push('plusieurs liens : risque de courrier indésirable');
     return { mots, remarques: r };
   }
 
@@ -76,7 +77,7 @@
       if (e.date < M.plus(jour, -7) || e.date > M.plus(jour, 75)) continue;
       if (!e.fiches.length) l.push({ id: 'auto--date--' + e.date + '--' + M.slug(e.texte).slice(0, 40), methode: 'repetition', titre: e.texte, pourquoi: 'Les équipes commerciales préparent cette échéance maintenant. Après la date, le sujet devient : qu\'est-ce qui a tenu ?', echeance: e.date, prepare: M.plus(e.date, -14), faits: [{ texte: e.texte, source: e.source, date: null }] });
       for (const f of e.fiches) { const x = par.get(f); if (libre(x)) l.push({ id: 'auto--lendemain--' + f + '--' + e.date, methode: 'lendemain', entreprise: f, titre: `${x.nom} : ${e.texte.charAt(0).toLowerCase() + e.texte.slice(1)}`, pourquoi: 'Choisissez trois pairs avant la date. Écrivez le lendemain, seulement si un écart ressort.', echeance: M.plusOuvres(e.date, 1), prepare: M.plus(e.date, -5), faits: [{ texte: e.texte, source: e.source, date: null }],
-        corps: 'Bonjour {prenom},\n\nVous avez publié hier un effet prix de [x] % et des volumes de [y] %.\n\nMis à côté de [pair 1], [pair 2] et [pair 3], un point ressort : [écart que l\'entreprise n\'a pas commenté].\n\nDeux lectures sont possibles : [lecture A] ou [lecture B]. Laquelle vous paraît la plus juste ?\n\n{signature}' }); }
+        corps: 'Bonjour {prenom},\n\nJ\'ai lu vos résultats hier soir : des prix à [x] % et des volumes à [y] %. En les mettant à côté de ceux de [pair 1], [pair 2] et [pair 3], j\'ai remarqué un truc : [écart que l\'entreprise n\'a pas commenté].\n\nJe suis consultant junior chez {cabinet} et j\'ai deux explications en tête : [lecture A] ou [lecture B]. Vous diriez plutôt laquelle ? Même une réponse en une ligne m\'aiderait à comprendre :)\n\n{signature}' }); }
     }
     const groupes = {}; for (const x of fonds) (groupes[x.fonds] = groupes[x.fonds] || []).push(x);
     for (const [f, xs] of Object.entries(groupes)) { const e = par.get(f); if (libre(e)) l.push({ id: 'auto--fonds--' + f, methode: 'cle_fonds', entreprise: f, titre: `${e.nom} : ${xs.map(x => x.societe).join(', ')}`, pourquoi: `Une discussion avec ce fonds peut ouvrir ${new Set(xs.map(x => x.practice)).size > 1 ? 'plusieurs practices' : 'aussi la practice ' + ((etat.practices.find(p => p.slug === xs[0].practice) || {}).nom || xs[0].practice)}.`, faits: xs.map(x => ({ texte: x.societe, source: x.source, date: null })) }); }
@@ -132,7 +133,7 @@
   }
   function messageFeuVert(g1, cfg) {
     const n = g1.l.length, pr = (g1.partners[0] || '').split(' ')[0];
-    return `Bonjour ${pr || '[prénom]'},\n\nUn événement récent rend une discussion sur le prix ou la croissance utile chez ${n > 1 ? 'ces ' + n + ' entreprises' : 'cette entreprise'} :\n\n${g1.l.map(x => `- ${x.e.nom} (${x.c.prenom} ${x.c.nom}, ${x.c.poste}) : ${x.a.texte}`).join('\n')}\n\nAvant d'écrire à qui que ce soit, trois questions :\n1. ${n > 1 ? 'Lesquelles sont' : 'Est-elle'} déjà ${n > 1 ? 'suivies' : 'suivie'}, ou à ne pas approcher ?\n2. Laquelle ouvrir en premier, et qui signe le message ?\n3. As-tu un ancien client qui a changé d'entreprise et à qui un mot ferait plaisir ?\n\nLes faits et les sources tiennent sur une page. As-tu 20 minutes cette semaine ou la suivante ?\n\n${cfg.nom || ''}`.trim();
+    return `Hello ${pr || '[prénom]'},\n\nPetite question pour toi ! J'ai commencé à chercher sérieusement des missions pour ${cfg.cabinet || 'nous'} et j'ai vraiment envie que ça marche :)\n\nJ'ai repéré ${n > 1 ? 'quelques boîtes où il se passe quelque chose' : 'une boîte où il se passe quelque chose'} en ce moment :\n\n${g1.l.map(x => `- ${x.e.nom} (${x.c.prenom} ${x.c.nom}) : ${x.a.texte}`).join('\n')}\n\nJe n'ai écrit à personne pour l'instant. Tu sais si ${n > 1 ? 'certaines sont déjà suivies' : 'elle est déjà suivie'}, ou à éviter ? Et si ça te paraît jouable, tu préfères que le message parte de moi ou de toi ? Je prépare tout dans les deux cas.\n\nSi tu as 15 minutes cette semaine ou la prochaine, je t'offre un café pour en parler !\n\n${(cfg.nom || '').split(' ')[0]}`.trim();
   }
-  g.Methodes = { METHODES, nomMethode, APPROCHES, approchesDe, texteApproche, controler, detecter, pistes, bilanMethodes, seuil, demandesFeuVert, messageFeuVert };
+  g.Methodes = { METHODES, nomMethode, APPROCHES, approchesDe, texteApproche, controler, detecter, pistes, bilanMethodes, FORMULES, seuil, demandesFeuVert, messageFeuVert };
 })(globalThis);
