@@ -42,7 +42,7 @@ header:not([hidden])~main{margin-left:184px}
 .faits{margin:8px 0;padding-left:18px}.faits li{margin:5px 0;overflow-wrap:anywhere}
 .mail{border:1px solid var(--trait);border-radius:10px;margin:18px 0 12px;overflow:hidden}
 .origine{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:10px 18px;background:var(--gris)}
-.champ{display:flex;align-items:center;gap:10px;margin:0;padding:0 18px;border-top:1px solid var(--trait)}.champ span{width:44px;flex:none}.champ input{border:0;padding-inline:0;margin:0;border-radius:0;background:none}
+.champ{display:flex;align-items:center;gap:10px;margin:0;padding:0 18px;border-top:1px solid var(--trait)}.champ span{width:56px;flex:none}.champ input{border:0;padding-inline:0;margin:0;border-radius:0;background:none}
 .mail textarea{border:0;border-top:1px solid var(--trait);border-radius:0;padding:16px 18px;display:block;line-height:1.6;resize:none;overflow:hidden}
 .mail input:focus,.mail textarea:focus{outline:none}.mail:focus-within{border-color:var(--bleu)}
 .barre{display:flex;gap:8px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--bg);padding:12px 0;z-index:1}.reglages .barre{background:var(--fond)}
@@ -72,5 +72,5 @@ header:not([hidden])~main{margin:0 0 60px}nav{flex-direction:row;gap:0}nav butto
 .barre{bottom:54px}#toast{bottom:70px}.liens .bouton{padding-inline:12px}}
 .barre.feu p{flex-basis:100%;margin:0}
 .ligneFeu{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:8px 16px;align-items:start;border-top:1px solid var(--trait);padding:12px 0}.ligneFeu p{margin:2px 0}
-.champ select{border:0;margin:0;padding-inline:0;background:none;font-weight:500}
+.champ select{border:0;margin:0 0 0 -4px;padding-inline:0;background:none;font-weight:500}
 @media(max-width:900px){.ligneFeu{grid-template-columns:1fr}nav button{font-size:13px;padding:0 1px}}

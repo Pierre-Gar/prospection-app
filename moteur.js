@@ -18,16 +18,16 @@
       { canal: 'linkedin', delai: 4, modele: 'linkedin' },
       { canal: 'email', delai: 7, modele: 'dernier' },
     ],
-    // Le ton : une personne jeune, directe et enthousiaste, qui demande peu. Jamais celui d'une plaquette de cabinet.
-    presentation: 'Je suis consultant junior chez {cabinet}, un cabinet qui aide les entreprises sur leurs prix et leur croissance.',
+    // Le ton : professionnel et simple. Une personne junior qui prend l'initiative, le dit une fois, et pose une vraie question.
+    presentation: 'Je suis consultant junior chez {cabinet}, cabinet de conseil spécialisé dans les prix et la croissance.',
     modeles: {
-      premier: { objet: 'Un café pour parler de {entreprise} ?', corps: 'Bonjour {prenom},\n\n{presentation} J\'ai commencé à chercher mes propres missions, ce qu\'un junior ne fait pas d\'habitude, et j\'ai vraiment envie que ça marche !\n\nEst-ce que vous auriez 15 minutes pour un café ou un appel ? Ça n\'engage à rien.\n\n{signature}' },
-      relance: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {prenom},\n\nPetite relance de ma part, sans vouloir insister !\n\nJ\'aimerais vraiment comprendre comment ça se passe chez {entreprise} sur ces sujets. Un café ou 15 minutes au téléphone me suffiraient, quand ça vous arrange. Et si ce n\'est pas vous la bonne personne, un nom m\'aiderait déjà beaucoup :)\n\n{signature}' },
-      linkedin: { objet: '', corps: 'Bonjour {prenom}, je vous ai envoyé un petit mail il y a quelques jours. Je suis consultant junior chez {cabinet} et j\'aimerais bien comprendre comment vous voyez les sujets de prix chez {entreprise}. Si c\'est plus simple ici, 15 minutes quand vous voulez, ça me va très bien :)\n\n{nom_expediteur}' },
-      dernier: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {prenom},\n\nPromis, c\'est mon dernier message :)\n\nJ\'imagine que vous avez mille choses à gérer. Si un jour vous avez 15 minutes pour parler de prix chez {entreprise}, même juste pour donner votre avis à un junior qui apprend, répondez-moi ici et je m\'adapte.\n\nBonne continuation à vous et à l\'équipe !\n\n{signature}' },
-      reponse: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {prenom},\n\nMerci beaucoup pour votre réponse, ça me fait très plaisir !\n\n{invitation}\n\nJe viendrai avec mes questions, et surtout pour vous écouter.\n\n{signature}' },
+      premier: { objet: '{entreprise} : demande d\'échange', corps: 'Bonjour {appel},\n\n{presentation} Je vous contacte de ma propre initiative, car j\'aimerais mieux comprendre comment ces sujets sont traités chez {entreprise}.\n\nAuriez-vous 15 minutes à m\'accorder, par téléphone ou dans vos bureaux ? Cet échange ne vous engagerait à rien.\n\nBien cordialement,\n{signature}' },
+      relance: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {appel},\n\nJe reviens vers vous au sujet de mon précédent message.\n\nUn échange de 15 minutes me serait très utile pour comprendre votre point de vue. Si une autre personne suit ce sujet chez {entreprise}, pourriez-vous m\'indiquer son nom ?\n\nBien cordialement,\n{signature}' },
+      linkedin: { objet: '', corps: 'Bonjour {appel}, je vous ai écrit par mail il y a quelques jours. Je suis consultant junior chez {cabinet} et j\'aimerais connaître votre point de vue sur les sujets de prix chez {entreprise}. Seriez-vous disponible pour un échange de 15 minutes ?\n\nBien cordialement,\n{nom_expediteur}' },
+      dernier: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {appel},\n\nJe n\'ai pas eu de retour de votre part et je ne vous solliciterai pas davantage à ce sujet.\n\nSi un échange vous paraissait utile plus tard, vous pouvez me répondre directement ici. Je m\'adapterai à vos disponibilités.\n\nBien cordialement,\n{signature}' },
+      reponse: { objet: 'Re: {objet_precedent}', corps: 'Bonjour {appel},\n\nMerci beaucoup pour votre réponse.\n\n{invitation}\n\nJe vous enverrai mes questions la veille, pour que l\'échange vous soit utile aussi.\n\nBien cordialement,\n{signature}' },
     },
-    mention: 'P.-S. : j\'ai trouvé vos coordonnées professionnelles à partir de sources publiques. Si vous préférez que je ne vous écrive plus, répondez-moi simplement « stop » et j\'arrête tout de suite.',
+    mention: 'Vos coordonnées professionnelles proviennent de sources publiques. Si vous ne souhaitez plus que je vous écrive, répondez simplement « stop ».',
   };
 
   const sansAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/gi, 'oe').replace(/æ/gi, 'ae');
@@ -142,14 +142,17 @@
   const paragraphes = d => (d && d.angle && d.angle.corps || '').split(/\n\s*\n/).filter(p => p.trim() && !/^\s*(bonjour|dear|hello)\b[^.?!]*$/i.test(p) && !/\{signature\}/.test(p));
   const accroche = d => paragraphes(d)[0] || '';
   const question = d => { const p = paragraphes(d).filter(x => x.includes('?')).pop() || ''; return (p.match(/[^.?!\n]*\?/g) || ['']).pop().trim(); };
-  const messageCourt = d => ({ objet: '', corps: `Bonjour {prenom}, ${accroche(d)} Je suis consultant junior chez {cabinet} et ça m'intéresse vraiment. ${question(d)}\n\n{nom_expediteur}` });
+  const messageCourt = d => ({ objet: '', corps: `Bonjour {appel},\n\n${accroche(d)}\n\nJe suis consultant junior chez {cabinet}, cabinet spécialisé dans les prix. ${question(d)}\n\nBien cordialement,\n{nom_expediteur}` });
+  // Civilité : seulement si elle est connue (choisie dans l'écran, lue dans une source, ou intitulé de poste au féminin). Jamais devinée d'après le prénom.
+  const civilite = (c, d) => c.civilite || (d && d.civilite) || (/^(vice-)?(directrice|présidente|(co-?)?fondatrice|administratrice|trésorière|cheffe)(?![a-zéè])/i.test(c.poste || '') ? 'Madame' : '');
+  const appel = (c, d) => d && d.civilite === 'aucune' || !civilite(c, d) ? `${c.prenom} ${c.nom}` : `${civilite(c, d)} ${c.nom}`;
   function remplir(m, etat, ent, c, prec, premier) {
     const cfg = etat.config, mission = (ent.missions || [])[0];
     const titre = mission ? mission.titre.charAt(0).toLowerCase() + mission.titre.slice(1) : 'vos enjeux de prix et de croissance';
     const v = {
-      prenom: c.prenom, nom: c.nom, civilite: c.civilite || '', poste: c.poste || '', entreprise: ent.nom, cabinet: cfg.cabinet,
+      prenom: c.prenom, nom: c.nom, civilite: civilite(c, etat.suivi[c.id]), appel: appel(c, etat.suivi[c.id]), poste: c.poste || '', entreprise: ent.nom, cabinet: cfg.cabinet,
       mission: titre, signature: signature(cfg), nom_expediteur: cfg.nom, objet_precedent: prec || ent.nom,
-      invitation: cfg.agenda ? 'Vous pouvez prendre le créneau qui vous arrange ici : ' + cfg.agenda : 'Quand est-ce que ça vous arrangerait pour 20 minutes ? Je m\'adapte à votre agenda.',
+      invitation: cfg.agenda ? 'Vous pouvez prendre le créneau qui vous arrange ici : ' + cfg.agenda : 'Quelles seraient vos disponibilités pour un échange de 20 minutes ? Je m\'adapterai à votre agenda.',
       presentation: String(cfg.presentation || '').replace(/\{cabinet\}/g, cfg.cabinet || '{cabinet}'),
     };
     const f = t => String(t || '').replace(/\{(\w+)\}/g, (x, k) => k in v && (v[k] || !['cabinet', 'signature', 'nom_expediteur', 'presentation'].includes(k)) ? v[k] : x).replace(/[ \t]+\n/g, '\n').trim();
@@ -228,24 +231,24 @@
 
   // Mail composé pour chaque contact à partir de son rôle, de l'actualité et de la mission, quand Claude ne l'a pas encore écrit.
   const PAR_FONCTION = {
-    dg: 'Je me demandais comment on fait, à votre place, pour savoir si la croissance vient du prix ou seulement du volume.',
-    commercial: 'Comme vous êtes côté commercial, je me demandais comment vous décidez à qui faire une remise, et à qui dire non.',
-    marketing: 'Comme vous êtes côté marketing, je me demandais comment vous sentez ce que les clients sont prêts à payer en plus.',
-    pricing: 'Comme vous travaillez sur les prix, je me demandais ce qui est le plus dur : trouver le bon prix, ou le faire accepter en interne.',
-    finance: 'Comme vous êtes côté finance, je me demandais si vous voyez facilement l\'écart entre le prix affiché et ce qui est vraiment encaissé.',
-    strategie: 'Comme vous êtes côté stratégie, je me demandais comment vous choisissez les clients sur lesquels mettre le plus d\'énergie.',
-    digital: 'Comme vous êtes côté digital, je me demandais comment on passe de « les gens s\'en servent » à « les gens paient ».',
-    produit: 'Comme vous êtes côté produit, je me demandais comment vous choisissez ce qui est inclus et ce qui est payant.',
-    achats: 'Comme vous êtes côté achats, je me demandais comment vous gérez les hausses quand tout augmente en même temps.',
+    dg: 'J\'aimerais comprendre comment vous distinguez, dans la croissance, ce qui vient des prix et ce qui vient des volumes.',
+    commercial: 'J\'aimerais comprendre comment vos équipes décident d\'accorder ou de refuser une remise.',
+    marketing: 'J\'aimerais comprendre comment vous évaluez ce que vos clients sont prêts à payer en plus.',
+    pricing: 'J\'aimerais savoir ce qui vous demande le plus de travail : fixer le bon prix, ou le faire appliquer.',
+    finance: 'J\'aimerais comprendre comment vous suivez l\'écart entre le prix affiché et le prix réellement encaissé.',
+    strategie: 'J\'aimerais comprendre comment vous choisissez les clients auxquels consacrer le plus de moyens.',
+    digital: 'J\'aimerais comprendre comment vous décidez quels services numériques sont payants.',
+    produit: 'J\'aimerais comprendre comment vous choisissez ce qui est inclus dans l\'offre et ce qui est en option.',
+    achats: 'J\'aimerais comprendre comment vous traitez les demandes de hausse de vos fournisseurs.',
   };
   function composer(etat, ent, c) {
-    const jour = etat.jour || depuisMs(Date.now()), p = ['Bonjour {prenom},'];
+    const jour = etat.jour || depuisMs(Date.now()), p = ['Bonjour {appel},'];
     // Seul un titre récent, positif et relié à un vrai article est cité.
     const s = actualites(etat, ent).filter(x => !x.fiche && x.source && ['nomination', 'acquisition', 'financement', 'strategie', 'offre', 'expansion'].includes(x.type) && x.date <= jour && ecart(x.date, jour) <= 30).sort((x, y) => valeurSignal(y, c, jour) - valeurSignal(x, c, jour))[0];
-    p.push((s ? `J'ai vu passer cet article sur {entreprise} : « ${s.titre} » (${s.source}). ` : 'Je m\'intéresse à {entreprise} en ce moment et j\'aimerais mieux comprendre comment ça se passe chez vous. ') + (PAR_FONCTION[c.fonction] || PAR_FONCTION.dg));
-    p.push('{presentation} J\'ai commencé à chercher mes propres missions, ce qu\'un junior ne fait pas d\'habitude, et j\'ai vraiment envie que ça marche !');
-    p.push('Est-ce que vous auriez 15 minutes pour un café ou un appel ? Ça n\'engage à rien, et même si le sujet ne vous intéresse pas, votre avis m\'aiderait beaucoup :)', '{signature}');
-    return { objet: 'Un café pour parler de {entreprise} ?', corps: p.join('\n\n') };
+    p.push((s ? `J'ai lu cet article sur {entreprise} : « ${s.titre} » (${s.source}). ` : '') + (PAR_FONCTION[c.fonction] || PAR_FONCTION.dg));
+    p.push('{presentation} Je vous contacte de ma propre initiative.');
+    p.push('Auriez-vous 15 minutes à m\'accorder, par téléphone ou dans vos bureaux ? Cet échange ne vous engagerait à rien.', 'Bien cordialement,\n{signature}');
+    return { objet: '{entreprise} : demande d\'échange', corps: p.join('\n\n') };
   }
   const manques = m => [...new Set((m.objet + ' ' + m.corps).match(/\{\w+\}|\[[^\]\n]{2,40}\]/g) || [])];
 
@@ -374,5 +377,5 @@
   }
   const configurer = c => Object.assign({}, CONFIG, c || {}, { modeles: Object.assign({}, CONFIG.modeles, c && c.modeles) });
 
-  g.Moteur = { STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, preuve, paragraphes, accroche, question, messageCourt, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
+  g.Moteur = { civilite, appel, STATUTS, REPONSES, CONFIG, configurer, slug, idContact, calculerEmail, email, linkedin, plus, ecart, ouvre, plusOuvres, feries, vide, actifs, recalculer, ajouter, annuler, fusionner, signature, message, remplir, composer, ecritParClaude, preuve, paragraphes, accroche, question, messageCourt, TYPES, BRUIT, typer, actualites, urgence, COMPTES, compte, SOURCES, FREQUENCES, veilleDue, manques, planDuJour, etatEntreprise, bilan, preparer };
 })(globalThis);
